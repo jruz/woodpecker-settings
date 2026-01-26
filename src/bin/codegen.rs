@@ -6,15 +6,17 @@ use std::path::PathBuf;
 use color_eyre::Result;
 use color_eyre::eyre::eyre;
 
-const TARGET_TYPES: &[&str] = &[
-    "ApprovalMode",
-    "Repo",
-    "RepoPatch",
-    "Secret",
-    "SecretPatch",
-    "TrustedConfiguration",
-    "TrustedConfigurationPatch",
-    "WebhookEvent",
+const TARGET_TYPES: &[(&str, &str)] = &[
+    ("model.ApprovalMode", "ApprovalMode"),
+    ("Repo", "Repo"),
+    ("RepoPatch", "RepoPatch"),
+    ("RepoVisibility", "RepoVisibility"),
+    ("model.TrustedConfiguration", "TrustedConfiguration"),
+    (
+        "model.TrustedConfigurationPatch",
+        "TrustedConfigurationPatch",
+    ),
+    ("WebhookEvent", "WebhookEvent"),
 ];
 
 #[derive(clap::Parser)]
@@ -30,9 +32,14 @@ enum ParsedType {
     String,
 }
 
+struct ParsedEnumVariant {
+    rust_name: String,
+    serde_name: String,
+}
+
 struct ParsedEnum {
     name: String,
-    variants: Vec<String>,
+    variants: Vec<ParsedEnumVariant>,
 }
 
 struct ParsedField {
@@ -48,7 +55,7 @@ struct ParsedStruct {
 #[derive(serde::Deserialize)]
 struct SwaggerDefinition {
     #[serde(rename = "enum")]
-    enum_values: Option<Vec<String>>,
+    enum_values: Option<Vec<serde_json::Value>>,
     #[serde(rename = "x-enum-varnames")]
     enum_varnames: Option<Vec<String>>,
     properties: Option<BTreeMap<String, SwaggerProperty>>,
@@ -79,6 +86,30 @@ struct SwaggerProperty {
 #[derive(serde::Deserialize)]
 struct VersionResponse {
     version: String,
+}
+
+fn find_common_prefix(variants: &[String]) -> Option<String> {
+    let first = variants.first()?;
+    if variants.len() < 2 {
+        return None;
+    }
+
+    let mut prefix_len = 0;
+
+    for (char_idx, character) in first.char_indices() {
+        let candidate_prefix: String = first.chars().take(char_idx + 1).collect();
+        if variants
+            .iter()
+            .all(|variant| variant.starts_with(&candidate_prefix))
+        {
+            prefix_len = char_idx + character.len_utf8();
+        } else {
+            break;
+        }
+    }
+
+    (prefix_len > 0 && prefix_len < first.len())
+        .then(|| first.chars().take(prefix_len).collect::<String>())
 }
 
 fn get_woodpecker_server() -> Result<String> {
@@ -124,10 +155,14 @@ fn parse_swagger(swagger_json: &str) -> Result<SwaggerDoc> {
     serde_json::from_str(swagger_json).map_err(|err| eyre!("Failed to parse swagger JSON: {err}"))
 }
 
-fn resolve_ref(ref_path: &str) -> &str {
-    ref_path
-        .strip_prefix("#/definitions/")
-        .map_or(ref_path, |name| name)
+fn resolve_ref(ref_path: &str) -> String {
+    let swagger_name = ref_path.strip_prefix("#/definitions/").unwrap_or(ref_path);
+    for (swagger, rust) in TARGET_TYPES {
+        if *swagger == swagger_name {
+            return rust.to_string();
+        }
+    }
+    swagger_name.to_string()
 }
 
 fn parse_items_type(items: &SwaggerItems) -> ParsedType {
@@ -137,13 +172,13 @@ fn parse_items_type(items: &SwaggerItems) -> ParsedType {
             Some("boolean") => ParsedType::Boolean,
             _ => ParsedType::String,
         },
-        |ref_path| ParsedType::Reference(resolve_ref(ref_path).to_string()),
+        |ref_path| ParsedType::Reference(resolve_ref(ref_path)),
     )
 }
 
 fn parse_property_type(prop: &SwaggerProperty) -> ParsedType {
     if let Some(ref_path) = &prop.ref_path {
-        return ParsedType::Reference(resolve_ref(ref_path).to_string());
+        return ParsedType::Reference(resolve_ref(ref_path));
     }
 
     match prop.type_name.as_deref() {
@@ -162,11 +197,31 @@ fn parse_property_type(prop: &SwaggerProperty) -> ParsedType {
 
 fn extract_enum(name: &str, def: &SwaggerDefinition) -> Option<ParsedEnum> {
     let enum_values = def.enum_values.as_ref()?;
+    let raw_variants = def.enum_varnames.as_ref()?.clone();
 
-    let variants = def
-        .enum_varnames
-        .as_ref()
-        .map_or_else(|| enum_values.clone(), Clone::clone);
+    let prefix = find_common_prefix(&raw_variants);
+
+    let mut variants: Vec<ParsedEnumVariant> = raw_variants
+        .iter()
+        .zip(enum_values.iter())
+        .map(|(varname, value)| {
+            let rust_name = prefix
+                .as_ref()
+                .and_then(|pref| varname.strip_prefix(pref))
+                .unwrap_or(varname)
+                .to_string();
+            let serde_name = value
+                .as_str()
+                .unwrap_or(&rust_name.to_lowercase())
+                .to_string();
+            ParsedEnumVariant {
+                rust_name,
+                serde_name,
+            }
+        })
+        .collect();
+
+    variants.sort_by(|lhs, rhs| lhs.rust_name.cmp(&rhs.rust_name));
 
     Some(ParsedEnum {
         name: name.to_string(),
@@ -195,18 +250,20 @@ fn extract_definitions(swagger: &SwaggerDoc) -> Result<(Vec<ParsedEnum>, Vec<Par
     let mut enums = Vec::new();
     let mut structs = Vec::new();
 
-    for target in TARGET_TYPES {
+    for (swagger_name, rust_name) in TARGET_TYPES {
         let def = swagger
             .definitions
-            .get(*target)
-            .ok_or_else(|| eyre!("Definition not found: {target}"))?;
+            .get(*swagger_name)
+            .ok_or_else(|| eyre!("Definition not found: {swagger_name}"))?;
 
-        if let Some(parsed) = extract_enum(target, def) {
+        if let Some(parsed) = extract_enum(rust_name, def) {
             enums.push(parsed);
-        } else if let Some(parsed) = extract_struct(target, def) {
+        } else if let Some(parsed) = extract_struct(rust_name, def) {
             structs.push(parsed);
         } else {
-            return Err(eyre!("Definition {target} is neither enum nor struct"));
+            return Err(eyre!(
+                "Definition {swagger_name} is neither enum nor struct"
+            ));
         }
     }
 
@@ -257,11 +314,12 @@ pub const API_VERSION: &str = "{version}";
 fn write_enum(code: &mut String, parsed_enum: &ParsedEnum) -> Result<()> {
     code.push('\n');
     code.push_str("#[derive(Debug, Clone, Deserialize, Serialize)]\n");
-    code.push_str("#[serde(rename_all = \"snake_case\")]\n");
     writeln!(code, "pub enum {} {{", parsed_enum.name)
         .map_err(|err| eyre!("Failed to write enum: {err}"))?;
     for variant in &parsed_enum.variants {
-        let pascal_variant = snake_to_pascal_case(variant);
+        let pascal_variant = snake_to_pascal_case(&variant.rust_name);
+        writeln!(code, "    #[serde(rename = \"{}\")]", variant.serde_name)
+            .map_err(|err| eyre!("Failed to write serde attr: {err}"))?;
         writeln!(code, "    {pascal_variant},")
             .map_err(|err| eyre!("Failed to write enum variant: {err}"))?;
     }
@@ -350,7 +408,7 @@ fn main() -> Result<()> {
             parsed_enum.variants.len()
         );
         for variant in &parsed_enum.variants {
-            println!("    - {variant}");
+            println!("    - {} -> \"{}\"", variant.rust_name, variant.serde_name);
         }
     }
 
