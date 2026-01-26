@@ -1,0 +1,8 @@
+[repo]
+name = "jruz/woodpecker-settings"
+
+[settings]
+require_approval = "forks"
+timeout = 60
+trusted = false
+visibility = "public"
