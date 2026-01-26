@@ -4,14 +4,16 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-age = "0.11.2"
+age = { version = "0.11.2", features = ["armor"] }
 chrono = "0.4.43"
 clap = { version = "4.5.54", features = ["derive"] }
 color-eyre = "0.6.5"
 colored = "3.1.1"
+dirs = "6.0.0"
 reqwest = { version = "0.13.1", features = ["json", "blocking"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
+tempfile = "3.24.0"
 thiserror = "2.0.18"
 toml = "0.9.11"
 
