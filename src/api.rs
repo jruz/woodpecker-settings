@@ -1,10 +1,31 @@
 use serde::Deserialize;
 
 use crate::config;
-use crate::error;
 use crate::schema::{
-    ApprovalMode, Repo, RepoPatch, RepoVisibility, TrustedConfigurationPatch, WebhookEvent,
+    ApprovalMode, Repo, RepoPatch, RepoVisibility, Secret, SecretPatch, TrustedConfigurationPatch,
+    WebhookEvent,
 };
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("API request failed: status {status}")]
+    Api {
+        status: u16,
+        message: Option<String>,
+    },
+
+    #[error("HTTP request failed")]
+    HttpRequest {
+        #[source]
+        source: reqwest::Error,
+    },
+
+    #[error("Missing environment variable: {name}")]
+    MissingEnvVar { name: String },
+
+    #[error("Repository response missing required field: {field}")]
+    MissingRepoField { field: String },
+}
 
 pub struct Client {
     http: reqwest::blocking::Client,
@@ -17,11 +38,10 @@ struct VersionResponse {
     version: String,
 }
 
-pub fn get_server_version() -> Result<String, error::Error> {
-    let server =
-        std::env::var("WOODPECKER_SERVER").map_err(|_env_err| error::Error::MissingEnvVar {
-            name: "WOODPECKER_SERVER".to_string(),
-        })?;
+pub fn get_server_version() -> Result<String, Error> {
+    let server = std::env::var("WOODPECKER_SERVER").map_err(|_env_err| Error::MissingEnvVar {
+        name: "WOODPECKER_SERVER".to_string(),
+    })?;
 
     let url = format!("{}/version", server.trim_end_matches('/'));
 
@@ -30,7 +50,7 @@ pub fn get_server_version() -> Result<String, error::Error> {
     let response = http
         .get(&url)
         .send()
-        .map_err(|source| error::Error::HttpRequest { source })?;
+        .map_err(|source| Error::HttpRequest { source })?;
 
     if !response.status().is_success() {
         let status = response.status().as_u16();
@@ -38,17 +58,17 @@ pub fn get_server_version() -> Result<String, error::Error> {
             |read_err| Some(format!("(failed to read response: {read_err})")),
             Some,
         );
-        return Err(error::Error::Api { status, message });
+        return Err(Error::Api { status, message });
     }
 
     let version_response: VersionResponse = response
         .json()
-        .map_err(|source| error::Error::HttpRequest { source })?;
+        .map_err(|source| Error::HttpRequest { source })?;
 
     Ok(version_response.version)
 }
 
-pub fn get_repo(client: &Client, repo_name: &str) -> Result<Repo, error::Error> {
+pub fn get_repo(client: &Client, repo_name: &str) -> Result<Repo, Error> {
     let url = format!(
         "{}/api/repos/lookup/{}",
         client.server.trim_end_matches('/'),
@@ -60,7 +80,7 @@ pub fn get_repo(client: &Client, repo_name: &str) -> Result<Repo, error::Error> 
         .get(&url)
         .header("Authorization", format!("Bearer {}", client.token))
         .send()
-        .map_err(|source| error::Error::HttpRequest { source })?;
+        .map_err(|source| Error::HttpRequest { source })?;
 
     if !response.status().is_success() {
         let status = response.status().as_u16();
@@ -68,24 +88,22 @@ pub fn get_repo(client: &Client, repo_name: &str) -> Result<Repo, error::Error> 
             |read_err| Some(format!("(failed to read response: {read_err})")),
             Some,
         );
-        return Err(error::Error::Api { status, message });
+        return Err(Error::Api { status, message });
     }
 
     response
         .json::<Repo>()
-        .map_err(|source| error::Error::HttpRequest { source })
+        .map_err(|source| Error::HttpRequest { source })
 }
 
-pub fn new_client() -> Result<Client, error::Error> {
-    let server =
-        std::env::var("WOODPECKER_SERVER").map_err(|_env_err| error::Error::MissingEnvVar {
-            name: "WOODPECKER_SERVER".to_string(),
-        })?;
+pub fn new_client() -> Result<Client, Error> {
+    let server = std::env::var("WOODPECKER_SERVER").map_err(|_env_err| Error::MissingEnvVar {
+        name: "WOODPECKER_SERVER".to_string(),
+    })?;
 
-    let token =
-        std::env::var("WOODPECKER_TOKEN").map_err(|_env_err| error::Error::MissingEnvVar {
-            name: "WOODPECKER_TOKEN".to_string(),
-        })?;
+    let token = std::env::var("WOODPECKER_TOKEN").map_err(|_env_err| Error::MissingEnvVar {
+        name: "WOODPECKER_TOKEN".to_string(),
+    })?;
 
     let http = reqwest::blocking::Client::new();
 
@@ -235,7 +253,7 @@ pub fn settings_to_patch(settings: &config::Settings) -> RepoPatch {
     }
 }
 
-pub fn update_repo(client: &Client, repo_id: i64, patch: &RepoPatch) -> Result<(), error::Error> {
+pub fn update_repo(client: &Client, repo_id: i64, patch: &RepoPatch) -> Result<(), Error> {
     let url = format!(
         "{}/api/repos/{}",
         client.server.trim_end_matches('/'),
@@ -248,7 +266,7 @@ pub fn update_repo(client: &Client, repo_id: i64, patch: &RepoPatch) -> Result<(
         .header("Authorization", format!("Bearer {}", client.token))
         .json(patch)
         .send()
-        .map_err(|source| error::Error::HttpRequest { source })?;
+        .map_err(|source| Error::HttpRequest { source })?;
 
     if !response.status().is_success() {
         let status = response.status().as_u16();
@@ -256,7 +274,95 @@ pub fn update_repo(client: &Client, repo_id: i64, patch: &RepoPatch) -> Result<(
             |read_err| Some(format!("(failed to read response: {read_err})")),
             Some,
         );
-        return Err(error::Error::Api { status, message });
+        return Err(Error::Api { status, message });
+    }
+
+    Ok(())
+}
+
+pub fn get_secrets(client: &Client, repo_id: i64) -> Result<Vec<Secret>, Error> {
+    let url = format!(
+        "{}/api/repos/{}/secrets",
+        client.server.trim_end_matches('/'),
+        repo_id
+    );
+
+    let response = client
+        .http
+        .get(&url)
+        .header("Authorization", format!("Bearer {}", client.token))
+        .send()
+        .map_err(|source| Error::HttpRequest { source })?;
+
+    if !response.status().is_success() {
+        let status = response.status().as_u16();
+        let message = response.text().map_or_else(
+            |read_err| Some(format!("(failed to read response: {read_err})")),
+            Some,
+        );
+        return Err(Error::Api { status, message });
+    }
+
+    response
+        .json::<Vec<Secret>>()
+        .map_err(|source| Error::HttpRequest { source })
+}
+
+pub fn create_secret(client: &Client, repo_id: i64, patch: &SecretPatch) -> Result<(), Error> {
+    let url = format!(
+        "{}/api/repos/{}/secrets",
+        client.server.trim_end_matches('/'),
+        repo_id
+    );
+
+    let response = client
+        .http
+        .post(&url)
+        .header("Authorization", format!("Bearer {}", client.token))
+        .json(patch)
+        .send()
+        .map_err(|source| Error::HttpRequest { source })?;
+
+    if !response.status().is_success() {
+        let status = response.status().as_u16();
+        let message = response.text().map_or_else(
+            |read_err| Some(format!("(failed to read response: {read_err})")),
+            Some,
+        );
+        return Err(Error::Api { status, message });
+    }
+
+    Ok(())
+}
+
+pub fn update_secret(
+    client: &Client,
+    repo_id: i64,
+    secret_name: &str,
+    patch: &SecretPatch,
+) -> Result<(), Error> {
+    let url = format!(
+        "{}/api/repos/{}/secrets/{}",
+        client.server.trim_end_matches('/'),
+        repo_id,
+        secret_name
+    );
+
+    let response = client
+        .http
+        .patch(&url)
+        .header("Authorization", format!("Bearer {}", client.token))
+        .json(patch)
+        .send()
+        .map_err(|source| Error::HttpRequest { source })?;
+
+    if !response.status().is_success() {
+        let status = response.status().as_u16();
+        let message = response.text().map_or_else(
+            |read_err| Some(format!("(failed to read response: {read_err})")),
+            Some,
+        );
+        return Err(Error::Api { status, message });
     }
 
     Ok(())

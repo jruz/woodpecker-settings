@@ -11,6 +11,8 @@ const TARGET_TYPES: &[(&str, &str)] = &[
     ("Repo", "Repo"),
     ("RepoPatch", "RepoPatch"),
     ("RepoVisibility", "RepoVisibility"),
+    ("Secret", "Secret"),
+    ("SecretPatch", "SecretPatch"),
     ("model.TrustedConfiguration", "TrustedConfiguration"),
     (
         "model.TrustedConfigurationPatch",
@@ -156,7 +158,9 @@ fn parse_swagger(swagger_json: &str) -> Result<SwaggerDoc> {
 }
 
 fn resolve_ref(ref_path: &str) -> String {
-    let swagger_name = ref_path.strip_prefix("#/definitions/").unwrap_or(ref_path);
+    let swagger_name = ref_path
+        .strip_prefix("#/definitions/")
+        .map_or(ref_path, |name| name);
     for (swagger, rust) in TARGET_TYPES {
         if *swagger == swagger_name {
             return rust.to_string();
@@ -205,15 +209,17 @@ fn extract_enum(name: &str, def: &SwaggerDefinition) -> Option<ParsedEnum> {
         .iter()
         .zip(enum_values.iter())
         .map(|(varname, value)| {
-            let rust_name = prefix
-                .as_ref()
-                .and_then(|pref| varname.strip_prefix(pref))
-                .unwrap_or(varname)
-                .to_string();
+            let rust_name = prefix.as_ref().map_or_else(
+                || varname.clone(),
+                |pref| {
+                    varname
+                        .strip_prefix(pref)
+                        .map_or_else(|| varname.clone(), ToString::to_string)
+                },
+            );
             let serde_name = value
                 .as_str()
-                .unwrap_or(&rust_name.to_lowercase())
-                .to_string();
+                .map_or_else(|| rust_name.to_lowercase(), ToString::to_string);
             ParsedEnumVariant {
                 rust_name,
                 serde_name,
