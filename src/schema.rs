@@ -1,55 +1,88 @@
 // Auto-generated from Woodpecker API swagger.json
 // API version: 3.13.0
 // Source: https://ci.jruz.io/swagger/doc.json
-// Generated: 2026-01-26 19:44:33 UTC
+// Generated: 2026-01-27 15:02:41 UTC
 //
 // Do not edit manually. Run `cargo run --bin codegen` to regenerate.
 
 use serde::{Deserialize, Serialize};
+use strum::AsRefStr;
 
 pub const API_VERSION: &str = "3.13.0";
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+pub const APPROVAL_MODE_NAMES: &[&str] = &["all_events", "forks", "none", "pull_requests"];
+
+pub const REPO_VISIBILITY_NAMES: &[&str] = &["internal", "private", "public"];
+
+pub const WEBHOOK_EVENT_NAMES: &[&str] = &[
+    "cron",
+    "deployment",
+    "manual",
+    "pull_request",
+    "pull_request_closed",
+    "pull_request_metadata",
+    "push",
+    "release",
+    "tag",
+];
+
+#[derive(Debug, Clone, AsRefStr, Deserialize, Serialize)]
 pub enum ApprovalMode {
     #[serde(rename = "all_events")]
+    #[strum(serialize = "all_events")]
     AllEvents,
     #[serde(rename = "forks")]
+    #[strum(serialize = "forks")]
     Forks,
     #[serde(rename = "none")]
+    #[strum(serialize = "none")]
     None,
     #[serde(rename = "pull_requests")]
+    #[strum(serialize = "pull_requests")]
     PullRequests,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, AsRefStr, Deserialize, Serialize)]
 pub enum RepoVisibility {
     #[serde(rename = "internal")]
+    #[strum(serialize = "internal")]
     Internal,
     #[serde(rename = "private")]
+    #[strum(serialize = "private")]
     Private,
     #[serde(rename = "public")]
+    #[strum(serialize = "public")]
     Public,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, AsRefStr, Deserialize, Serialize)]
 pub enum WebhookEvent {
     #[serde(rename = "cron")]
+    #[strum(serialize = "cron")]
     Cron,
     #[serde(rename = "deployment")]
+    #[strum(serialize = "deployment")]
     Deploy,
     #[serde(rename = "manual")]
+    #[strum(serialize = "manual")]
     Manual,
     #[serde(rename = "pull_request")]
+    #[strum(serialize = "pull_request")]
     Pull,
     #[serde(rename = "pull_request_closed")]
+    #[strum(serialize = "pull_request_closed")]
     PullClosed,
     #[serde(rename = "pull_request_metadata")]
+    #[strum(serialize = "pull_request_metadata")]
     PullMetadata,
     #[serde(rename = "push")]
+    #[strum(serialize = "push")]
     Push,
     #[serde(rename = "release")]
+    #[strum(serialize = "release")]
     Release,
     #[serde(rename = "tag")]
+    #[strum(serialize = "tag")]
     Tag,
 }
 

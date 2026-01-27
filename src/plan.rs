@@ -188,12 +188,8 @@ fn format_diff_visibility(
     format_diff_string(key, current_str, desired_str)
 }
 
-fn visibility_to_str(vis: &Visibility) -> &'static str {
-    match vis {
-        Visibility::Internal => "internal",
-        Visibility::Private => "private",
-        Visibility::Public => "public",
-    }
+fn visibility_to_str(vis: &Visibility) -> &str {
+    vis.as_ref()
 }
 
 fn format_diff_approval(
@@ -206,13 +202,8 @@ fn format_diff_approval(
     format_diff_string(key, current_str, desired_str)
 }
 
-fn approval_to_str(mode: &ApprovalMode) -> &'static str {
-    match mode {
-        ApprovalMode::AllEvents => "all_events",
-        ApprovalMode::Forks => "forks",
-        ApprovalMode::None => "none",
-        ApprovalMode::PullRequests => "pull_requests",
-    }
+fn approval_to_str(mode: &ApprovalMode) -> &str {
+    mode.as_ref()
 }
 
 fn format_diff_vec_string(
@@ -270,18 +261,8 @@ fn format_diff_vec_events(
     }
 }
 
-fn event_to_str(event: &WebhookEvent) -> &'static str {
-    match event {
-        WebhookEvent::Cron => "cron",
-        WebhookEvent::Deployment => "deployment",
-        WebhookEvent::Manual => "manual",
-        WebhookEvent::PullRequest => "pull_request",
-        WebhookEvent::PullRequestClosed => "pull_request_closed",
-        WebhookEvent::PullRequestMetadata => "pull_request_metadata",
-        WebhookEvent::Push => "push",
-        WebhookEvent::Release => "release",
-        WebhookEvent::Tag => "tag",
-    }
+fn event_to_str(event: &WebhookEvent) -> &str {
+    event.as_ref()
 }
 
 fn format_diff_trusted(

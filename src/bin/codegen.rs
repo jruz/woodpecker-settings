@@ -311,6 +311,7 @@ fn write_header(code: &mut String, version: &str, server: &str) -> Result<()> {
 // Do not edit manually. Run `cargo run --bin codegen` to regenerate.
 
 use serde::{{Deserialize, Serialize}};
+use strum::AsRefStr;
 
 pub const API_VERSION: &str = "{version}";
 "#
@@ -320,18 +321,47 @@ pub const API_VERSION: &str = "{version}";
 
 fn write_enum(code: &mut String, parsed_enum: &ParsedEnum) -> Result<()> {
     code.push('\n');
-    code.push_str("#[derive(Debug, Clone, Deserialize, Serialize)]\n");
+    code.push_str("#[derive(Debug, Clone, AsRefStr, Deserialize, Serialize)]\n");
     writeln!(code, "pub enum {} {{", parsed_enum.name)
         .map_err(|err| eyre!("Failed to write enum: {err}"))?;
     for variant in &parsed_enum.variants {
         let pascal_variant = snake_to_pascal_case(&variant.rust_name);
-        writeln!(code, "    #[serde(rename = \"{}\")]", variant.serde_name)
-            .map_err(|err| eyre!("Failed to write serde attr: {err}"))?;
+        writeln!(
+            code,
+            "    #[serde(rename = \"{}\")]\n    #[strum(serialize = \"{}\")]",
+            variant.serde_name, variant.serde_name
+        )
+        .map_err(|err| eyre!("Failed to write attrs: {err}"))?;
         writeln!(code, "    {pascal_variant},")
             .map_err(|err| eyre!("Failed to write enum variant: {err}"))?;
     }
     code.push_str("}\n");
+
     Ok(())
+}
+
+fn write_enum_names_const(code: &mut String, parsed_enum: &ParsedEnum) -> Result<()> {
+    let const_name = pascal_to_screaming_snake(&parsed_enum.name);
+    code.push('\n');
+    writeln!(code, "pub const {const_name}_NAMES: &[&str] = &[")
+        .map_err(|err| eyre!("Failed to write const: {err}"))?;
+    for variant in &parsed_enum.variants {
+        writeln!(code, "    \"{}\",", variant.serde_name)
+            .map_err(|err| eyre!("Failed to write variant name: {err}"))?;
+    }
+    code.push_str("];\n");
+    Ok(())
+}
+
+fn pascal_to_screaming_snake(pascal: &str) -> String {
+    let mut result = String::new();
+    for (idx, character) in pascal.chars().enumerate() {
+        if character.is_uppercase() && idx > 0 {
+            result.push('_');
+        }
+        result.push(character.to_ascii_uppercase());
+    }
+    result
 }
 
 fn write_struct(code: &mut String, parsed_struct: &ParsedStruct) -> Result<()> {
@@ -358,6 +388,10 @@ fn generate_rust_code(
     let mut code = String::new();
 
     write_header(&mut code, version, server)?;
+
+    for parsed_enum in enums {
+        write_enum_names_const(&mut code, parsed_enum)?;
+    }
 
     for parsed_enum in enums {
         write_enum(&mut code, parsed_enum)?;

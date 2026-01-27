@@ -6,6 +6,7 @@ mod init;
 mod plan;
 mod schema;
 mod secrets_edit;
+mod validation;
 
 use std::path::Path;
 
@@ -35,7 +36,7 @@ Environment variables:
 Config format:
   [secrets.MY_SECRET]
   value = "-----BEGIN AGE ENCRYPTED FILE-----..."
-  events = ["push", "tag"]   # optional
+  events = ["push", "tag"]   # required
   images = ["alpine"]        # optional
 "#;
 
@@ -116,7 +117,7 @@ fn main() -> Result<()> {
     let cli = <Cli as clap::Parser>::parse();
 
     if cli.list_settings {
-        println!("{}", config::SETTINGS_HELP);
+        println!("{}", config::settings_help());
         return Ok(());
     }
 
@@ -210,6 +211,7 @@ fn run_init(config_path: &Path) -> Result<InitResult> {
 
 fn run_plan(config_path: &Path) -> Result<PlanOutput> {
     let cfg = config::load_config(config_path)?;
+    validation::validate_config(&cfg)?;
     let client = api::new_client()?;
     let repo = api::get_repo(&client, &cfg.repo.name)?;
     let repo_id = repo
@@ -235,6 +237,7 @@ fn run_plan(config_path: &Path) -> Result<PlanOutput> {
 
 fn run_apply(config_path: &Path) -> Result<ApplyOutput> {
     let cfg = config::load_config(config_path)?;
+    validation::validate_config(&cfg)?;
     let client = api::new_client()?;
     let repo = api::get_repo(&client, &cfg.repo.name)?;
     let repo_id = repo

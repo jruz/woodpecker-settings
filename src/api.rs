@@ -149,22 +149,11 @@ fn schema_webhook_to_config(event: &WebhookEvent) -> config::WebhookEvent {
 }
 
 fn config_approval_to_string(mode: &config::ApprovalMode) -> String {
-    match mode {
-        config::ApprovalMode::AllEvents => "all_events",
-        config::ApprovalMode::Forks => "forks",
-        config::ApprovalMode::None => "none",
-        config::ApprovalMode::PullRequests => "pull_requests",
-    }
-    .to_string()
+    mode.as_ref().to_string()
 }
 
 fn config_visibility_to_string(vis: &config::Visibility) -> String {
-    match vis {
-        config::Visibility::Internal => "internal",
-        config::Visibility::Private => "private",
-        config::Visibility::Public => "public",
-    }
-    .to_string()
+    vis.as_ref().to_string()
 }
 
 fn config_webhook_to_schema(event: &config::WebhookEvent) -> WebhookEvent {

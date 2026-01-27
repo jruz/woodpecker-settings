@@ -1,39 +1,12 @@
 use color_eyre::eyre::{Result, WrapErr as _};
 use std::path::Path;
+use strum::AsRefStr;
 
-pub const SETTINGS_HELP: &str = r#"Available settings for woodpecker-settings.toml:
+use crate::schema::{APPROVAL_MODE_NAMES, REPO_VISIBILITY_NAMES, WEBHOOK_EVENT_NAMES};
 
-[repo]
-name = "owner/repo"              # Repository full name (required)
-
-[settings]
-allow_deploy = true              # Allow deployment pipelines
-allow_pr = true                  # Allow pull request pipelines
-config = ".woodpecker/"          # Pipeline configuration path
-require_approval = "forks"       # Approval mode: none, forks, pull_requests, all_events
-timeout = 60                     # Pipeline timeout in minutes
-visibility = "public"            # Visibility: public, private, internal
-
-cancel_previous_pipeline_events = ["push", "pull_request"]
-                                 # Events: push, pull_request, pull_request_closed,
-                                 #         pull_request_metadata, tag, release,
-                                 #         deployment, cron, manual
-
-netrc_trusted = ["plugin/git"]   # Plugins receiving git credentials
-
-[settings.trusted]               # Requires admin privileges
-network = false                  # Allow network access
-security = false                 # Allow security escalation
-volumes = false                  # Allow volume mounting
-
-[secrets.MY_SECRET]              # Secret name becomes the key
-value = "plaintext or encrypted" # Use 'secrets edit' to encrypt
-events = ["push", "tag"]         # Optional: limit to specific events
-images = ["alpine"]              # Optional: limit to specific images
-"#;
-
-#[derive(Debug, Clone, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Debug, Clone, Eq, PartialEq, AsRefStr, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 pub enum ApprovalMode {
     AllEvents,
     Forks,
@@ -50,17 +23,17 @@ pub struct Config {
 }
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+pub struct RepoConfig {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 pub struct SecretConfig {
     #[serde(default)]
     pub events: Option<Vec<WebhookEvent>>,
     #[serde(default)]
     pub images: Option<Vec<String>>,
     pub value: String,
-}
-
-#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
-pub struct RepoConfig {
-    pub name: String,
 }
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
@@ -83,16 +56,18 @@ pub struct TrustedConfig {
     pub volumes: Option<bool>,
 }
 
-#[derive(Debug, Clone, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Debug, Clone, Eq, PartialEq, AsRefStr, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 pub enum Visibility {
     Internal,
     Private,
     Public,
 }
 
-#[derive(Debug, Clone, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Debug, Clone, Eq, PartialEq, AsRefStr, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 pub enum WebhookEvent {
     Cron,
     Deployment,
@@ -113,4 +88,40 @@ pub fn load_config(path: &Path) -> Result<Config> {
         .wrap_err_with(|| format!("failed to parse config file {}", path.display()))?;
 
     Ok(config)
+}
+
+pub fn settings_help() -> String {
+    let approval_modes = APPROVAL_MODE_NAMES.join(", ");
+    let visibilities = REPO_VISIBILITY_NAMES.join(", ");
+    let events = WEBHOOK_EVENT_NAMES.join(", ");
+    format!(
+        r#"Available settings for woodpecker-settings.toml:
+
+[repo]
+name = "owner/repo"              # Repository full name (required)
+
+[settings]
+allow_deploy = true              # Allow deployment pipelines
+allow_pr = true                  # Allow pull request pipelines
+config = ".woodpecker/"          # Pipeline configuration path
+require_approval = "forks"       # Approval mode: {approval_modes}
+timeout = 60                     # Pipeline timeout in minutes
+visibility = "public"            # Visibility: {visibilities}
+
+cancel_previous_pipeline_events = ["push", "pull_request"]
+                                 # Events: {events}
+
+netrc_trusted = ["plugin/git"]   # Plugins receiving git credentials
+
+[settings.trusted]               # Requires admin privileges
+network = false                  # Allow network access
+security = false                 # Allow security escalation
+volumes = false                  # Allow volume mounting
+
+[secrets.MY_SECRET]              # Secret name becomes the key
+value = "plaintext or encrypted" # Use 'secrets edit' to encrypt
+events = ["push", "tag"]         # Required: when secret is available
+images = ["alpine"]              # Optional: limit to specific images
+"#
+    )
 }
