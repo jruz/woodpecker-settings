@@ -11,7 +11,7 @@ pub enum Error {
     #[error(transparent)]
     Api(#[from] api::Error),
 
-    #[error("config already exists: {path}")]
+    #[error("Config already exists: {path}")]
     ConfigAlreadyExists { path: PathBuf },
 
     #[error(transparent)]

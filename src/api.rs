@@ -14,11 +14,8 @@ pub enum Error {
         message: Option<String>,
     },
 
-    #[error("HTTP request failed")]
-    HttpRequest {
-        #[source]
-        source: reqwest::Error,
-    },
+    #[error(transparent)]
+    HttpRequest(#[from] reqwest::Error),
 
     #[error("Missing environment variable: {name}")]
     MissingEnvVar { name: String },
@@ -47,10 +44,7 @@ pub fn get_server_version() -> Result<String, Error> {
 
     let http = reqwest::blocking::Client::new();
 
-    let response = http
-        .get(&url)
-        .send()
-        .map_err(|source| Error::HttpRequest { source })?;
+    let response = http.get(&url).send()?;
 
     if !response.status().is_success() {
         let status = response.status().as_u16();
@@ -61,9 +55,7 @@ pub fn get_server_version() -> Result<String, Error> {
         return Err(Error::Api { status, message });
     }
 
-    let version_response: VersionResponse = response
-        .json()
-        .map_err(|source| Error::HttpRequest { source })?;
+    let version_response: VersionResponse = response.json()?;
 
     Ok(version_response.version)
 }
@@ -79,8 +71,7 @@ pub fn get_repo(client: &Client, repo_name: &str) -> Result<Repo, Error> {
         .http
         .get(&url)
         .header("Authorization", format!("Bearer {}", client.token))
-        .send()
-        .map_err(|source| Error::HttpRequest { source })?;
+        .send()?;
 
     if !response.status().is_success() {
         let status = response.status().as_u16();
@@ -91,9 +82,7 @@ pub fn get_repo(client: &Client, repo_name: &str) -> Result<Repo, Error> {
         return Err(Error::Api { status, message });
     }
 
-    response
-        .json::<Repo>()
-        .map_err(|source| Error::HttpRequest { source })
+    Ok(response.json::<Repo>()?)
 }
 
 pub fn new_client() -> Result<Client, Error> {
@@ -265,8 +254,7 @@ pub fn update_repo(client: &Client, repo_id: i64, patch: &RepoPatch) -> Result<(
         .patch(&url)
         .header("Authorization", format!("Bearer {}", client.token))
         .json(patch)
-        .send()
-        .map_err(|source| Error::HttpRequest { source })?;
+        .send()?;
 
     if !response.status().is_success() {
         let status = response.status().as_u16();
@@ -291,8 +279,7 @@ pub fn get_secrets(client: &Client, repo_id: i64) -> Result<Vec<Secret>, Error> 
         .http
         .get(&url)
         .header("Authorization", format!("Bearer {}", client.token))
-        .send()
-        .map_err(|source| Error::HttpRequest { source })?;
+        .send()?;
 
     if !response.status().is_success() {
         let status = response.status().as_u16();
@@ -303,9 +290,11 @@ pub fn get_secrets(client: &Client, repo_id: i64) -> Result<Vec<Secret>, Error> 
         return Err(Error::Api { status, message });
     }
 
-    response
-        .json::<Vec<Secret>>()
-        .map_err(|source| Error::HttpRequest { source })
+    let secrets = response.json::<Option<Vec<Secret>>>()?;
+    match secrets {
+        Some(list) => Ok(list),
+        None => Ok(Vec::new()),
+    }
 }
 
 pub fn create_secret(client: &Client, repo_id: i64, patch: &SecretPatch) -> Result<(), Error> {
@@ -320,8 +309,7 @@ pub fn create_secret(client: &Client, repo_id: i64, patch: &SecretPatch) -> Resu
         .post(&url)
         .header("Authorization", format!("Bearer {}", client.token))
         .json(patch)
-        .send()
-        .map_err(|source| Error::HttpRequest { source })?;
+        .send()?;
 
     if !response.status().is_success() {
         let status = response.status().as_u16();
@@ -353,8 +341,7 @@ pub fn update_secret(
         .patch(&url)
         .header("Authorization", format!("Bearer {}", client.token))
         .json(patch)
-        .send()
-        .map_err(|source| Error::HttpRequest { source })?;
+        .send()?;
 
     if !response.status().is_success() {
         let status = response.status().as_u16();
