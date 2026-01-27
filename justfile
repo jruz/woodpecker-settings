@@ -52,6 +52,7 @@ rust-upgrade:
     cargo update
 
 check:
+    just rust-fix
     just rust-check
 
 codegen:
