@@ -1,5 +1,5 @@
+use color_eyre::eyre::{Result, WrapErr as _};
 use std::path::Path;
-use std::path::PathBuf;
 
 pub const SETTINGS_HELP: &str = r#"Available settings for woodpecker-settings.toml:
 
@@ -39,23 +39,6 @@ pub enum ApprovalMode {
     Forks,
     None,
     PullRequests,
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    #[error("failed to parse config file: {path}")]
-    Parse {
-        path: PathBuf,
-        #[source]
-        source: toml::de::Error,
-    },
-
-    #[error("failed to read config file: {path}")]
-    Read {
-        path: PathBuf,
-        #[source]
-        source: std::io::Error,
-    },
 }
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
@@ -122,16 +105,12 @@ pub enum WebhookEvent {
     Tag,
 }
 
-pub fn load_config(path: &Path) -> Result<Config, Error> {
-    let content = std::fs::read_to_string(path).map_err(|source| Error::Read {
-        path: path.to_path_buf(),
-        source,
-    })?;
+pub fn load_config(path: &Path) -> Result<Config> {
+    let content = std::fs::read_to_string(path)
+        .wrap_err_with(|| format!("failed to read config file {}", path.display()))?;
 
-    let config: Config = toml::from_str(&content).map_err(|source| Error::Parse {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    let config: Config = toml::from_str(&content)
+        .wrap_err_with(|| format!("failed to parse config file {}", path.display()))?;
 
     Ok(config)
 }

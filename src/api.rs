@@ -1,3 +1,5 @@
+use color_eyre::Result;
+use color_eyre::eyre::eyre;
 use serde::Deserialize;
 
 use crate::config;
@@ -5,24 +7,6 @@ use crate::schema::{
     ApprovalMode, Repo, RepoPatch, RepoVisibility, Secret, SecretPatch, TrustedConfigurationPatch,
     WebhookEvent,
 };
-
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    #[error("API request failed: status {status}")]
-    Api {
-        status: u16,
-        message: Option<String>,
-    },
-
-    #[error(transparent)]
-    HttpRequest(#[from] reqwest::Error),
-
-    #[error("Missing environment variable: {name}")]
-    MissingEnvVar { name: String },
-
-    #[error("Repository response missing required field: {field}")]
-    MissingRepoField { field: String },
-}
 
 pub struct Client {
     http: reqwest::blocking::Client,
@@ -35,32 +19,37 @@ struct VersionResponse {
     version: String,
 }
 
-pub fn get_server_version() -> Result<String, Error> {
-    let server = std::env::var("WOODPECKER_SERVER").map_err(|_env_err| Error::MissingEnvVar {
-        name: "WOODPECKER_SERVER".to_string(),
-    })?;
+fn api_error(response: reqwest::blocking::Response) -> color_eyre::Report {
+    let status = response.status().as_u16();
+    let body = match response.text() {
+        Ok(text) => text,
+        Err(read_err) => format!("(failed to read response: {read_err})"),
+    };
+    eyre!("API request failed: {status}: {body}")
+}
 
+fn require_env(name: &str) -> Result<String> {
+    match std::env::var(name) {
+        Ok(value) => Ok(value),
+        Err(_not_present) => Err(eyre!("Missing environment variable: {name}")),
+    }
+}
+
+pub fn get_server_version() -> Result<String> {
+    let server = require_env("WOODPECKER_SERVER")?;
     let url = format!("{}/version", server.trim_end_matches('/'));
-
     let http = reqwest::blocking::Client::new();
-
     let response = http.get(&url).send()?;
 
     if !response.status().is_success() {
-        let status = response.status().as_u16();
-        let message = response.text().map_or_else(
-            |read_err| Some(format!("(failed to read response: {read_err})")),
-            Some,
-        );
-        return Err(Error::Api { status, message });
+        return Err(api_error(response));
     }
 
     let version_response: VersionResponse = response.json()?;
-
     Ok(version_response.version)
 }
 
-pub fn get_repo(client: &Client, repo_name: &str) -> Result<Repo, Error> {
+pub fn get_repo(client: &Client, repo_name: &str) -> Result<Repo> {
     let url = format!(
         "{}/api/repos/lookup/{}",
         client.server.trim_end_matches('/'),
@@ -74,26 +63,15 @@ pub fn get_repo(client: &Client, repo_name: &str) -> Result<Repo, Error> {
         .send()?;
 
     if !response.status().is_success() {
-        let status = response.status().as_u16();
-        let message = response.text().map_or_else(
-            |read_err| Some(format!("(failed to read response: {read_err})")),
-            Some,
-        );
-        return Err(Error::Api { status, message });
+        return Err(api_error(response));
     }
 
     Ok(response.json::<Repo>()?)
 }
 
-pub fn new_client() -> Result<Client, Error> {
-    let server = std::env::var("WOODPECKER_SERVER").map_err(|_env_err| Error::MissingEnvVar {
-        name: "WOODPECKER_SERVER".to_string(),
-    })?;
-
-    let token = std::env::var("WOODPECKER_TOKEN").map_err(|_env_err| Error::MissingEnvVar {
-        name: "WOODPECKER_TOKEN".to_string(),
-    })?;
-
+pub fn new_client() -> Result<Client> {
+    let server = require_env("WOODPECKER_SERVER")?;
+    let token = require_env("WOODPECKER_TOKEN")?;
     let http = reqwest::blocking::Client::new();
 
     Ok(Client {
@@ -242,7 +220,7 @@ pub fn settings_to_patch(settings: &config::Settings) -> RepoPatch {
     }
 }
 
-pub fn update_repo(client: &Client, repo_id: i64, patch: &RepoPatch) -> Result<(), Error> {
+pub fn update_repo(client: &Client, repo_id: i64, patch: &RepoPatch) -> Result<()> {
     let url = format!(
         "{}/api/repos/{}",
         client.server.trim_end_matches('/'),
@@ -257,18 +235,13 @@ pub fn update_repo(client: &Client, repo_id: i64, patch: &RepoPatch) -> Result<(
         .send()?;
 
     if !response.status().is_success() {
-        let status = response.status().as_u16();
-        let message = response.text().map_or_else(
-            |read_err| Some(format!("(failed to read response: {read_err})")),
-            Some,
-        );
-        return Err(Error::Api { status, message });
+        return Err(api_error(response));
     }
 
     Ok(())
 }
 
-pub fn get_secrets(client: &Client, repo_id: i64) -> Result<Vec<Secret>, Error> {
+pub fn get_secrets(client: &Client, repo_id: i64) -> Result<Vec<Secret>> {
     let url = format!(
         "{}/api/repos/{}/secrets",
         client.server.trim_end_matches('/'),
@@ -282,12 +255,7 @@ pub fn get_secrets(client: &Client, repo_id: i64) -> Result<Vec<Secret>, Error> 
         .send()?;
 
     if !response.status().is_success() {
-        let status = response.status().as_u16();
-        let message = response.text().map_or_else(
-            |read_err| Some(format!("(failed to read response: {read_err})")),
-            Some,
-        );
-        return Err(Error::Api { status, message });
+        return Err(api_error(response));
     }
 
     let secrets = response.json::<Option<Vec<Secret>>>()?;
@@ -297,7 +265,7 @@ pub fn get_secrets(client: &Client, repo_id: i64) -> Result<Vec<Secret>, Error> 
     }
 }
 
-pub fn create_secret(client: &Client, repo_id: i64, patch: &SecretPatch) -> Result<(), Error> {
+pub fn create_secret(client: &Client, repo_id: i64, patch: &SecretPatch) -> Result<()> {
     let url = format!(
         "{}/api/repos/{}/secrets",
         client.server.trim_end_matches('/'),
@@ -312,12 +280,7 @@ pub fn create_secret(client: &Client, repo_id: i64, patch: &SecretPatch) -> Resu
         .send()?;
 
     if !response.status().is_success() {
-        let status = response.status().as_u16();
-        let message = response.text().map_or_else(
-            |read_err| Some(format!("(failed to read response: {read_err})")),
-            Some,
-        );
-        return Err(Error::Api { status, message });
+        return Err(api_error(response));
     }
 
     Ok(())
@@ -328,7 +291,7 @@ pub fn update_secret(
     repo_id: i64,
     secret_name: &str,
     patch: &SecretPatch,
-) -> Result<(), Error> {
+) -> Result<()> {
     let url = format!(
         "{}/api/repos/{}/secrets/{}",
         client.server.trim_end_matches('/'),
@@ -344,12 +307,7 @@ pub fn update_secret(
         .send()?;
 
     if !response.status().is_success() {
-        let status = response.status().as_u16();
-        let message = response.text().map_or_else(
-            |read_err| Some(format!("(failed to read response: {read_err})")),
-            Some,
-        );
-        return Err(Error::Api { status, message });
+        return Err(api_error(response));
     }
 
     Ok(())

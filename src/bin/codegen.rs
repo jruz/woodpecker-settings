@@ -116,7 +116,7 @@ fn find_common_prefix(variants: &[String]) -> Option<String> {
 
 fn get_woodpecker_server() -> Result<String> {
     std::env::var("WOODPECKER_SERVER")
-        .map_err(|_env_err| eyre!("Missing environment variable: WOODPECKER_SERVER"))
+        .map_err(|env_err| eyre!("Missing environment variable WOODPECKER_SERVER: {env_err}"))
 }
 
 fn fetch_version(http: &reqwest::blocking::Client, server: &str) -> Result<String> {
@@ -170,14 +170,14 @@ fn resolve_ref(ref_path: &str) -> String {
 }
 
 fn parse_items_type(items: &SwaggerItems) -> ParsedType {
-    items.ref_path.as_ref().map_or_else(
-        || match items.type_name.as_deref() {
+    match items.ref_path.as_ref() {
+        Some(ref_path) => ParsedType::Reference(resolve_ref(ref_path)),
+        None => match items.type_name.as_deref() {
             Some("integer") => ParsedType::Integer,
             Some("boolean") => ParsedType::Boolean,
             _ => ParsedType::String,
         },
-        |ref_path| ParsedType::Reference(resolve_ref(ref_path)),
-    )
+    }
 }
 
 fn parse_property_type(prop: &SwaggerProperty) -> ParsedType {
@@ -209,17 +209,17 @@ fn extract_enum(name: &str, def: &SwaggerDefinition) -> Option<ParsedEnum> {
         .iter()
         .zip(enum_values.iter())
         .map(|(varname, value)| {
-            let rust_name = prefix.as_ref().map_or_else(
-                || varname.clone(),
-                |pref| {
-                    varname
-                        .strip_prefix(pref)
-                        .map_or_else(|| varname.clone(), ToString::to_string)
+            let rust_name = match prefix.as_ref() {
+                Some(pref) => match varname.strip_prefix(pref) {
+                    Some(stripped) => stripped.to_string(),
+                    None => varname.clone(),
                 },
-            );
-            let serde_name = value
-                .as_str()
-                .map_or_else(|| rust_name.to_lowercase(), ToString::to_string);
+                None => varname.clone(),
+            };
+            let serde_name = match value.as_str() {
+                Some(string) => string.to_string(),
+                None => rust_name.to_lowercase(),
+            };
             ParsedEnumVariant {
                 rust_name,
                 serde_name,
@@ -291,9 +291,10 @@ fn snake_to_pascal_case(snake: &str) -> String {
         .split('_')
         .map(|word| {
             let mut chars = word.chars();
-            chars.next().map_or_else(String::new, |first| {
-                first.to_uppercase().chain(chars).collect()
-            })
+            match chars.next() {
+                Some(first) => first.to_uppercase().chain(chars).collect(),
+                None => String::new(),
+            }
         })
         .collect()
 }

@@ -10,6 +10,7 @@ mod secrets_edit;
 use std::path::Path;
 
 use color_eyre::Result;
+use color_eyre::eyre::eyre;
 use colored::Colorize as _;
 
 const CONFIG_FILE: &str = "woodpecker-settings.toml";
@@ -211,9 +212,9 @@ fn run_plan(config_path: &Path) -> Result<PlanOutput> {
     let cfg = config::load_config(config_path)?;
     let client = api::new_client()?;
     let repo = api::get_repo(&client, &cfg.repo.name)?;
-    let repo_id = repo.id.ok_or_else(|| api::Error::MissingRepoField {
-        field: "id".to_string(),
-    })?;
+    let repo_id = repo
+        .id
+        .ok_or_else(|| eyre!("Repository response missing required field: id"))?;
     let current_settings = api::repo_to_settings(&repo);
     let settings_result = plan::plan_settings(&cfg.settings, &current_settings);
 
@@ -236,9 +237,9 @@ fn run_apply(config_path: &Path) -> Result<ApplyOutput> {
     let cfg = config::load_config(config_path)?;
     let client = api::new_client()?;
     let repo = api::get_repo(&client, &cfg.repo.name)?;
-    let repo_id = repo.id.ok_or_else(|| api::Error::MissingRepoField {
-        field: "id".to_string(),
-    })?;
+    let repo_id = repo
+        .id
+        .ok_or_else(|| eyre!("Repository response missing required field: id"))?;
 
     let current_settings = api::repo_to_settings(&repo);
     let settings_result = plan::plan_settings(&cfg.settings, &current_settings);

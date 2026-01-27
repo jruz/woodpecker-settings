@@ -1,41 +1,25 @@
+use color_eyre::eyre::{Result, bail, eyre};
 use std::process;
 
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    #[error("Failed to run git command")]
-    Command {
-        #[source]
-        source: std::io::Error,
-    },
-
-    #[error("Could not parse git remote URL: {url}")]
-    InvalidRemoteUrl { url: String },
-
-    #[error("No git remote 'origin' configured")]
-    NoRemote,
-}
-
-pub fn get_repo_name() -> Result<String, Error> {
+pub fn get_repo_name() -> Result<String> {
     let output = process::Command::new("git")
         .args(["remote", "get-url", "origin"])
         .output()
-        .map_err(|source| Error::Command { source })?;
+        .map_err(|err| eyre!("Failed to run git command: {err}"))?;
 
     if !output.status.success() {
-        return Err(Error::NoRemote);
+        bail!("No git remote 'origin' configured");
     }
 
     let url = String::from_utf8_lossy(&output.stdout).trim().to_string();
     parse_repo_from_url(&url)
 }
 
-fn parse_repo_from_url(url: &str) -> Result<String, Error> {
+fn parse_repo_from_url(url: &str) -> Result<String> {
     let repo = if url.starts_with("git@") {
         let parts: Vec<&str> = url.split(':').collect();
         let Some(path) = parts.get(1) else {
-            return Err(Error::InvalidRemoteUrl {
-                url: url.to_string(),
-            });
+            bail!("Could not parse git remote URL: {url}");
         };
         path.trim_end_matches(".git")
     } else if url.starts_with("https://") || url.starts_with("http://") {
@@ -44,21 +28,15 @@ fn parse_repo_from_url(url: &str) -> Result<String, Error> {
             .trim_start_matches("http://");
         let parts: Vec<&str> = without_protocol.splitn(2, '/').collect();
         let Some(path) = parts.get(1) else {
-            return Err(Error::InvalidRemoteUrl {
-                url: url.to_string(),
-            });
+            bail!("Could not parse git remote URL: {url}");
         };
         path.trim_end_matches(".git")
     } else {
-        return Err(Error::InvalidRemoteUrl {
-            url: url.to_string(),
-        });
+        bail!("Could not parse git remote URL: {url}");
     };
 
     if !repo.contains('/') {
-        return Err(Error::InvalidRemoteUrl {
-            url: url.to_string(),
-        });
+        bail!("Could not parse git remote URL: {url}");
     }
 
     Ok(repo.to_string())
