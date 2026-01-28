@@ -26,18 +26,18 @@ pub fn set(config_path: &Path, name: &str, value: &str) -> Result<SetResult> {
     let identity = crypto::load_identity()?;
     let cfg = config::load_config(config_path)?;
 
-    let created = !cfg.secrets.contains_key(name);
+    let existing = cfg.secrets.get(name);
+    let created = existing.is_none();
     let encrypted_value = crypto::encrypt_value(value, &identity)?;
 
+    let new_secret = config::SecretConfig {
+        events: existing.and_then(|secret| secret.events.clone()),
+        images: existing.and_then(|secret| secret.images.clone()),
+        value: encrypted_value,
+    };
+
     let mut secrets = cfg.secrets;
-    secrets.insert(
-        name.to_string(),
-        config::SecretConfig {
-            events: None,
-            images: None,
-            value: encrypted_value,
-        },
-    );
+    secrets.insert(name.to_string(), new_secret);
 
     let updated_cfg = config::Config {
         repo: cfg.repo,
