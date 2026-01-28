@@ -487,3 +487,95 @@ pub fn plan_secrets(
         lines,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::WebhookEvent as ConfigEvent;
+    use crate::schema::WebhookEvent as SchemaEvent;
+
+    fn make_secret_config(
+        events: Option<Vec<ConfigEvent>>,
+        images: Option<Vec<String>>,
+    ) -> SecretConfig {
+        SecretConfig {
+            events,
+            images,
+            value: "encrypted".to_string(),
+        }
+    }
+
+    fn make_secret(events: Option<Vec<SchemaEvent>>, images: Option<Vec<String>>) -> Secret {
+        Secret {
+            events,
+            id: Some(1),
+            images,
+            name: Some("TEST".to_string()),
+            note: None,
+            org_id: None,
+            repo_id: Some(1),
+            value: None,
+        }
+    }
+
+    #[test]
+    fn secrets_match_with_same_events() {
+        let desired = make_secret_config(Some(vec![ConfigEvent::Push, ConfigEvent::Tag]), None);
+        let current = make_secret(Some(vec![SchemaEvent::Push, SchemaEvent::Tag]), None);
+        assert!(secrets_match(&desired, &current));
+    }
+
+    #[test]
+    fn secrets_match_with_different_events() {
+        let desired = make_secret_config(Some(vec![ConfigEvent::Push, ConfigEvent::Tag]), None);
+        let current = make_secret(Some(vec![SchemaEvent::Push]), None);
+        assert!(!secrets_match(&desired, &current));
+    }
+
+    #[test]
+    fn secrets_match_with_reordered_events() {
+        let desired = make_secret_config(Some(vec![ConfigEvent::Tag, ConfigEvent::Push]), None);
+        let current = make_secret(Some(vec![SchemaEvent::Push, SchemaEvent::Tag]), None);
+        assert!(!secrets_match(&desired, &current));
+    }
+
+    #[test]
+    fn secrets_match_with_same_images() {
+        let desired = make_secret_config(
+            Some(vec![ConfigEvent::Push]),
+            Some(vec!["alpine".to_string()]),
+        );
+        let current = make_secret(
+            Some(vec![SchemaEvent::Push]),
+            Some(vec!["alpine".to_string()]),
+        );
+        assert!(secrets_match(&desired, &current));
+    }
+
+    #[test]
+    fn secrets_match_with_different_images() {
+        let desired = make_secret_config(
+            Some(vec![ConfigEvent::Push]),
+            Some(vec!["alpine".to_string(), "ubuntu".to_string()]),
+        );
+        let current = make_secret(
+            Some(vec![SchemaEvent::Push]),
+            Some(vec!["alpine".to_string()]),
+        );
+        assert!(!secrets_match(&desired, &current));
+    }
+
+    #[test]
+    fn secrets_match_with_none_events() {
+        let desired = make_secret_config(None, None);
+        let current = make_secret(None, None);
+        assert!(secrets_match(&desired, &current));
+    }
+
+    #[test]
+    fn secrets_match_desired_none_current_some() {
+        let desired = make_secret_config(None, None);
+        let current = make_secret(Some(vec![SchemaEvent::Push]), None);
+        assert!(!secrets_match(&desired, &current));
+    }
+}
