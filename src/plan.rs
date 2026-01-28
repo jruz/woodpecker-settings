@@ -359,6 +359,86 @@ fn format_trusted_field_diff(
     }
 }
 
+fn config_events_to_strings(events: Option<&Vec<WebhookEvent>>) -> Vec<&str> {
+    match events {
+        Some(evts) => evts.iter().map(std::convert::AsRef::as_ref).collect(),
+        None => Vec::new(),
+    }
+}
+
+fn schema_events_to_strings(events: Option<&Vec<crate::schema::WebhookEvent>>) -> Vec<&str> {
+    match events {
+        Some(evts) => evts.iter().map(std::convert::AsRef::as_ref).collect(),
+        None => Vec::new(),
+    }
+}
+
+fn images_to_strings(images: Option<&Vec<String>>) -> Vec<&str> {
+    match images {
+        Some(imgs) => imgs.iter().map(String::as_str).collect(),
+        None => Vec::new(),
+    }
+}
+
+fn secrets_match(desired: &SecretConfig, current: &Secret) -> bool {
+    let desired_events = config_events_to_strings(desired.events.as_ref());
+    let current_events = schema_events_to_strings(current.events.as_ref());
+    let desired_images = images_to_strings(desired.images.as_ref());
+    let current_images = images_to_strings(current.images.as_ref());
+
+    desired_events == current_events && desired_images == current_images
+}
+
+fn format_secret_diff(name: &str, desired: &SecretConfig, current: &Secret) -> Vec<String> {
+    let mut diff_lines = Vec::new();
+
+    let desired_events = config_events_to_strings(desired.events.as_ref());
+    let current_events = schema_events_to_strings(current.events.as_ref());
+
+    if desired_events != current_events {
+        diff_lines.push(format!(
+            "    {}   {}.events: {:?}",
+            "-".red(),
+            name,
+            current_events
+        ));
+        diff_lines.push(
+            format!(
+                "    {}   {}.events: {:?}",
+                "+".green(),
+                name,
+                desired_events
+            )
+            .green()
+            .to_string(),
+        );
+    }
+
+    let desired_images = images_to_strings(desired.images.as_ref());
+    let current_images = images_to_strings(current.images.as_ref());
+
+    if desired_images != current_images {
+        diff_lines.push(format!(
+            "    {}   {}.images: {:?}",
+            "-".red(),
+            name,
+            current_images
+        ));
+        diff_lines.push(
+            format!(
+                "    {}   {}.images: {:?}",
+                "+".green(),
+                name,
+                desired_images
+            )
+            .green()
+            .to_string(),
+        );
+    }
+
+    diff_lines
+}
+
 pub fn plan_secrets(
     desired: &HashMap<String, SecretConfig>,
     current: &[Secret],
@@ -366,19 +446,25 @@ pub fn plan_secrets(
     let mut changes = Vec::new();
     let mut lines = vec![String::new(), "Secrets:".cyan().to_string()];
 
-    let current_names: std::collections::HashSet<_> = current
+    let current_by_name: HashMap<&str, &Secret> = current
         .iter()
-        .filter_map(|secret| secret.name.as_ref())
+        .filter_map(|secret| secret.name.as_ref().map(|name| (name.as_str(), secret)))
         .collect();
 
     let mut sorted_desired: Vec<_> = desired.keys().collect();
     sorted_desired.sort();
 
     for name in sorted_desired {
-        let exists = current_names.contains(name);
-        if exists {
-            lines.push(format!("    {name}: ***"));
-            changes.push(SecretChange::Update { name: name.clone() });
+        let desired_secret = &desired[name];
+
+        if let Some(current_secret) = current_by_name.get(name.as_str()) {
+            if secrets_match(desired_secret, current_secret) {
+                lines.push(format!("    {name}: ***"));
+            } else {
+                let diff = format_secret_diff(name, desired_secret, current_secret);
+                lines.extend(diff);
+                changes.push(SecretChange::Update { name: name.clone() });
+            }
         } else {
             lines.push(
                 format!("    {}   {}: ***", "+".green(), name)
