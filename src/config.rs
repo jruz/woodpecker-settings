@@ -1,8 +1,7 @@
-use color_eyre::eyre::{Result, WrapErr as _};
 use std::path::Path;
-use strum::AsRefStr;
 
-use crate::schema::{APPROVAL_MODE_NAMES, REPO_VISIBILITY_NAMES, WEBHOOK_EVENT_NAMES};
+use color_eyre::eyre::{Result, WrapErr as _};
+use strum::AsRefStr;
 
 #[derive(Debug, Clone, Eq, PartialEq, AsRefStr, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -88,40 +87,4 @@ pub fn load_config(path: &Path) -> Result<Config> {
         .wrap_err_with(|| format!("failed to parse config file {}", path.display()))?;
 
     Ok(config)
-}
-
-pub fn settings_help() -> String {
-    let approval_modes = APPROVAL_MODE_NAMES.join(", ");
-    let visibilities = REPO_VISIBILITY_NAMES.join(", ");
-    let events = WEBHOOK_EVENT_NAMES.join(", ");
-    format!(
-        r#"Available settings for woodpecker-settings.toml:
-
-[repo]
-name = "owner/repo"              # Repository full name (required)
-
-[settings]
-allow_deploy = true              # Allow deployment pipelines
-allow_pr = true                  # Allow pull request pipelines
-config = ".woodpecker/"          # Pipeline configuration path
-require_approval = "forks"       # Approval mode: {approval_modes}
-timeout = 60                     # Pipeline timeout in minutes
-visibility = "public"            # Visibility: {visibilities}
-
-cancel_previous_pipeline_events = ["push", "pull_request"]
-                                 # Events: {events}
-
-netrc_trusted = ["plugin/git"]   # Plugins receiving git credentials
-
-[settings.trusted]               # Requires admin privileges
-network = false                  # Allow network access
-security = false                 # Allow security escalation
-volumes = false                  # Allow volume mounting
-
-[secrets.MY_SECRET]              # Secret name becomes the key
-value = "plaintext or encrypted" # Use 'secrets edit' to encrypt
-events = ["push", "tag"]         # Required: when secret is available
-images = ["alpine"]              # Optional: limit to specific images
-"#
-    )
 }

@@ -6,6 +6,67 @@ use std::path::PathBuf;
 use color_eyre::Result;
 use color_eyre::eyre::eyre;
 
+const REPO_PATCH_META: &[FieldMeta] = &[
+    FieldMeta {
+        description: "Allow deployment pipelines",
+        example: "true",
+        name: "allow_deploy",
+    },
+    FieldMeta {
+        description: "Allow pull request pipelines",
+        example: "true",
+        name: "allow_pr",
+    },
+    FieldMeta {
+        description: "Cancel running pipelines on new events",
+        example: "[\"push\", \"pull_request\"]",
+        name: "cancel_previous_pipeline_events",
+    },
+    FieldMeta {
+        description: "Pipeline configuration path",
+        example: "\".woodpecker/\"",
+        name: "config_file",
+    },
+    FieldMeta {
+        description: "Plugins receiving git credentials",
+        example: "[\"plugin/git\"]",
+        name: "netrc_trusted",
+    },
+    FieldMeta {
+        description: "Approval mode for pipelines",
+        example: "\"forks\"",
+        name: "require_approval",
+    },
+    FieldMeta {
+        description: "Pipeline timeout in minutes",
+        example: "60",
+        name: "timeout",
+    },
+    FieldMeta {
+        description: "Repository visibility",
+        example: "\"public\"",
+        name: "visibility",
+    },
+];
+
+const SECRET_META: &[FieldMeta] = &[
+    FieldMeta {
+        description: "Events when secret is available (required)",
+        example: "[\"push\", \"tag\"]",
+        name: "events",
+    },
+    FieldMeta {
+        description: "Limit secret to specific images",
+        example: "[\"alpine\"]",
+        name: "images",
+    },
+    FieldMeta {
+        description: "Secret value (plaintext or age-encrypted)",
+        example: "\"plaintext or encrypted\"",
+        name: "value",
+    },
+];
+
 const TARGET_TYPES: &[(&str, &str)] = &[
     ("model.ApprovalMode", "ApprovalMode"),
     ("Repo", "Repo"),
@@ -21,10 +82,34 @@ const TARGET_TYPES: &[(&str, &str)] = &[
     ("WebhookEvent", "WebhookEvent"),
 ];
 
+const TRUSTED_CONFIG_META: &[FieldMeta] = &[
+    FieldMeta {
+        description: "Allow network access",
+        example: "false",
+        name: "network",
+    },
+    FieldMeta {
+        description: "Allow security escalation",
+        example: "false",
+        name: "security",
+    },
+    FieldMeta {
+        description: "Allow volume mounting",
+        example: "false",
+        name: "volumes",
+    },
+];
+
 #[derive(clap::Parser)]
 #[command(name = "codegen")]
 #[command(about = "Generate Rust types from Woodpecker API swagger.json")]
 struct Cli;
+
+struct FieldMeta {
+    description: &'static str,
+    example: &'static str,
+    name: &'static str,
+}
 
 enum ParsedType {
     Array(Box<Self>),
@@ -379,6 +464,73 @@ fn write_struct(code: &mut String, parsed_struct: &ParsedStruct) -> Result<()> {
     Ok(())
 }
 
+fn collect_enum_values(enums: &[ParsedEnum], name: &str) -> String {
+    match enums.iter().find(|parsed| parsed.name == name) {
+        Some(parsed) => parsed
+            .variants
+            .iter()
+            .map(|variant| variant.serde_name.as_str())
+            .collect::<Vec<_>>()
+            .join(", "),
+        None => String::new(),
+    }
+}
+
+fn write_field_line(help: &mut String, field: &FieldMeta) -> Result<()> {
+    let column_width: usize = 34;
+    let padding = column_width.saturating_sub(field.name.len() + field.example.len() + 3);
+    writeln!(
+        help,
+        "{} = {}{:padding$}# {}",
+        field.name, field.example, "", field.description
+    )
+    .map_err(|err| eyre!("Failed to write field line: {err}"))
+}
+
+fn generate_settings_help(enums: &[ParsedEnum]) -> Result<String> {
+    let approval_modes = collect_enum_values(enums, "ApprovalMode");
+    let visibilities = collect_enum_values(enums, "RepoVisibility");
+    let events = collect_enum_values(enums, "WebhookEvent");
+
+    let mut help = String::from("Available settings for woodpecker-settings.toml:\n\n");
+
+    help.push_str("[repo]\n");
+    help.push_str("full_name = \"owner/repo\"         # Repository full name (required)\n\n");
+
+    help.push_str("[settings]\n");
+    for field in REPO_PATCH_META {
+        write_field_line(&mut help, field)?;
+    }
+
+    write!(help, "\n# require_approval values: {approval_modes}\n")
+        .map_err(|err| eyre!("Failed to write help: {err}"))?;
+    writeln!(help, "# visibility values: {visibilities}")
+        .map_err(|err| eyre!("Failed to write help: {err}"))?;
+    writeln!(help, "# cancel_previous_pipeline_events values: {events}")
+        .map_err(|err| eyre!("Failed to write help: {err}"))?;
+
+    help.push_str("\n[settings.trusted]               # Requires admin privileges\n");
+    for field in TRUSTED_CONFIG_META {
+        write_field_line(&mut help, field)?;
+    }
+
+    help.push_str("\n[secrets.MY_SECRET]              # Secret name becomes the key\n");
+    for field in SECRET_META {
+        write_field_line(&mut help, field)?;
+    }
+    write!(help, "\n# events values: {events}\n")
+        .map_err(|err| eyre!("Failed to write help: {err}"))?;
+
+    Ok(help)
+}
+
+fn write_settings_help(code: &mut String, enums: &[ParsedEnum]) -> Result<()> {
+    let help = generate_settings_help(enums)?;
+    code.push('\n');
+    writeln!(code, "pub const SETTINGS_HELP: &str = r#\"{help}\"#;")
+        .map_err(|err| eyre!("Failed to write settings help: {err}"))
+}
+
 fn generate_rust_code(
     enums: &[ParsedEnum],
     structs: &[ParsedStruct],
@@ -389,9 +541,11 @@ fn generate_rust_code(
 
     write_header(&mut code, version, server)?;
 
-    for parsed_enum in enums {
-        write_enum_names_const(&mut code, parsed_enum)?;
+    if let Some(webhook_event) = enums.iter().find(|parsed| parsed.name == "WebhookEvent") {
+        write_enum_names_const(&mut code, webhook_event)?;
     }
+
+    write_settings_help(&mut code, enums)?;
 
     for parsed_enum in enums {
         write_enum(&mut code, parsed_enum)?;

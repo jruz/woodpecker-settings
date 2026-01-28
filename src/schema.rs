@@ -1,7 +1,7 @@
 // Auto-generated from Woodpecker API swagger.json
 // API version: 3.13.0
 // Source: https://ci.jruz.io/swagger/doc.json
-// Generated: 2026-01-27 15:02:41 UTC
+// Generated: 2026-01-27 19:00:38 UTC
 //
 // Do not edit manually. Run `cargo run --bin codegen` to regenerate.
 
@@ -9,10 +9,6 @@ use serde::{Deserialize, Serialize};
 use strum::AsRefStr;
 
 pub const API_VERSION: &str = "3.13.0";
-
-pub const APPROVAL_MODE_NAMES: &[&str] = &["all_events", "forks", "none", "pull_requests"];
-
-pub const REPO_VISIBILITY_NAMES: &[&str] = &["internal", "private", "public"];
 
 pub const WEBHOOK_EVENT_NAMES: &[&str] = &[
     "cron",
@@ -25,6 +21,38 @@ pub const WEBHOOK_EVENT_NAMES: &[&str] = &[
     "release",
     "tag",
 ];
+
+pub const SETTINGS_HELP: &str = r#"Available settings for woodpecker-settings.toml:
+
+[repo]
+full_name = "owner/repo"         # Repository full name (required)
+
+[settings]
+allow_deploy = true               # Allow deployment pipelines
+allow_pr = true                   # Allow pull request pipelines
+cancel_previous_pipeline_events = ["push", "pull_request"]# Cancel running pipelines on new events
+config_file = ".woodpecker/"      # Pipeline configuration path
+netrc_trusted = ["plugin/git"]    # Plugins receiving git credentials
+require_approval = "forks"        # Approval mode for pipelines
+timeout = 60                      # Pipeline timeout in minutes
+visibility = "public"             # Repository visibility
+
+# require_approval values: all_events, forks, none, pull_requests
+# visibility values: internal, private, public
+# cancel_previous_pipeline_events values: cron, deployment, manual, pull_request, pull_request_closed, pull_request_metadata, push, release, tag
+
+[settings.trusted]               # Requires admin privileges
+network = false                   # Allow network access
+security = false                  # Allow security escalation
+volumes = false                   # Allow volume mounting
+
+[secrets.MY_SECRET]              # Secret name becomes the key
+events = ["push", "tag"]          # Events when secret is available (required)
+images = ["alpine"]               # Limit secret to specific images
+value = "plaintext or encrypted"  # Secret value (plaintext or age-encrypted)
+
+# events values: cron, deployment, manual, pull_request, pull_request_closed, pull_request_metadata, push, release, tag
+"#;
 
 #[derive(Debug, Clone, AsRefStr, Deserialize, Serialize)]
 pub enum ApprovalMode {

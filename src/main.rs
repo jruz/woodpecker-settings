@@ -117,7 +117,7 @@ fn main() -> Result<()> {
     let cli = <Cli as clap::Parser>::parse();
 
     if cli.list_settings {
-        println!("{}", config::settings_help());
+        println!("{}", schema::SETTINGS_HELP);
         return Ok(());
     }
 
