@@ -31,6 +31,13 @@ fn parse_repo_from_url(url: &str) -> Result<String> {
             bail!("Could not parse git remote URL: {url}");
         };
         path.trim_end_matches(".git")
+    } else if url.starts_with("ssh://") {
+        let without_protocol = url.trim_start_matches("ssh://");
+        let parts: Vec<&str> = without_protocol.splitn(2, '/').collect();
+        let Some(path) = parts.get(1) else {
+            bail!("Could not parse git remote URL: {url}");
+        };
+        path.trim_end_matches(".git")
     } else {
         bail!("Could not parse git remote URL: {url}");
     };
@@ -70,6 +77,15 @@ mod tests {
         assert_eq!(
             parse_repo_from_url(url).ok(),
             Some("owner/repo".to_string())
+        );
+    }
+
+    #[test]
+    fn parse_ssh_protocol_url() {
+        let url = "ssh://git@codeberg.org/jruz/git-lines.git";
+        assert_eq!(
+            parse_repo_from_url(url).ok(),
+            Some("jruz/git-lines".to_string())
         );
     }
 }
