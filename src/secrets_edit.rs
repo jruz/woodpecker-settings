@@ -68,7 +68,7 @@ pub fn run(config_path: &Path) -> Result<EditResult> {
     let edited_content = open_editor(&plaintext_content)?;
     let new_secrets = parse_secrets_from_editor(&edited_content);
 
-    let encrypted_secrets = encrypt_secrets(&new_secrets, &identity)?;
+    let encrypted_secrets = encrypt_secrets(&new_secrets, &cfg.secrets, &identity)?;
     let updated_count = encrypted_secrets.len();
 
     let mut secrets_hashmap = std::collections::HashMap::new();
@@ -128,10 +128,7 @@ fn format_secrets_for_editor(
 }
 
 fn open_editor(content: &str) -> Result<String> {
-    let editor = match std::env::var("EDITOR") {
-        Ok(val) => val,
-        Err(_env_err) => DEFAULT_EDITOR.to_string(),
-    };
+    let editor = std::env::var("EDITOR").unwrap_or_else(|_| DEFAULT_EDITOR.to_string());
 
     let mut temp_file = tempfile::NamedTempFile::new().wrap_err("Failed to create temp file")?;
 
@@ -184,17 +181,19 @@ fn parse_secrets_from_editor(content: &str) -> BTreeMap<String, String> {
 
 fn encrypt_secrets(
     secrets: &BTreeMap<String, String>,
+    original: &std::collections::HashMap<String, config::SecretConfig>,
     identity: &age::x25519::Identity,
 ) -> Result<BTreeMap<String, config::SecretConfig>> {
     let mut encrypted = BTreeMap::new();
 
     for (name, value) in secrets {
         let encrypted_value = crypto::encrypt_value(value, identity)?;
+        let existing = original.get(name);
         encrypted.insert(
             name.clone(),
             config::SecretConfig {
-                events: None,
-                images: None,
+                events: existing.and_then(|secret| secret.events.clone()),
+                images: existing.and_then(|secret| secret.images.clone()),
                 value: encrypted_value,
             },
         );

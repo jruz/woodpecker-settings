@@ -52,6 +52,7 @@ fn parse_identity_from_string(key_data: &str) -> Result<age::x25519::Identity> {
     bail!("Failed to parse age identity: No valid AGE-SECRET-KEY found")
 }
 
+#[must_use]
 pub fn is_encrypted(value: &str) -> bool {
     value.trim().starts_with(AGE_ARMOR_PREFIX)
 }
@@ -102,6 +103,7 @@ pub fn encrypt_value(plaintext: &str, identity: &age::x25519::Identity) -> Resul
     String::from_utf8(encrypted).wrap_err("Encryption failed: invalid UTF-8")
 }
 
+#[must_use]
 pub fn get_public_key(identity: &age::x25519::Identity) -> String {
     identity.to_public().to_string()
 }

@@ -1,0 +1,6 @@
+[ignore]
+rules = []
+files = []
+
+[ignore.by-rule]
+no-unwrap-or-else = ["./src/bin/codegen.rs", "./src/secrets_edit.rs"]
