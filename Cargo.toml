@@ -11,6 +11,7 @@ color-eyre = "0.6.5"
 colored = "3.1.1"
 dirs = "6.0.0"
 reqwest = { version = "0.13.1", features = ["json", "blocking"] }
+rpassword = "7.4.0"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
 strum = { version = "0.27.2", features = ["derive"] }
@@ -61,6 +62,10 @@ str_to_string = "allow"
 struct_excessive_bools = "allow"
 
 # this project
+exhaustive_enums = "allow"
+implicit_hasher = "allow"
+missing_inline_in_public_items = "allow"
+module_name_repetitions = "allow"
 print_stdout = "allow"
 
 [profile.release]

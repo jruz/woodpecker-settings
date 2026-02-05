@@ -1,0 +1,55 @@
+# woodpecker-settings.toml schema
+# API version: 3.13.0
+
+[Cron]
+branch = { type = "String" }
+enabled = { type = "bool", default = "false" }
+name = { type = "String" }
+schedule = { type = "String" }
+variables = { type = "String" }
+
+[ModelTrustedConfiguration]
+network = { type = "bool", default = "false" }
+security = { type = "bool", default = "false" }
+volumes = { type = "bool", default = "false" }
+
+[Repo]
+allow_deploy = { type = "bool", default = "false" }
+allow_pr = { type = "bool", default = "false" }
+approval_allowed_users = { type = "Vec<String>", default = "vec![]" }
+cancel_previous_pipeline_events = { type = "Vec<WebhookEvent>", default = "vec![]", values = [
+  "cron",
+  "deployment",
+  "manual",
+  "pull_request",
+  "pull_request_closed",
+  "pull_request_metadata",
+  "push",
+  "release",
+  "tag",
+] }
+config_extension_endpoint = { type = "String" }
+config_file = { type = "String" }
+netrc_trusted = { type = "Vec<String>", default = "vec![]" }
+require_approval = { type = "String" }
+timeout = { type = "i64" }
+trusted = { type = "ModelTrustedConfiguration" }
+visibility = { type = "String" }
+
+[Secret]
+events = { type = "Vec<WebhookEvent>", default = "vec![]", values = [
+  "cron",
+  "deployment",
+  "manual",
+  "pull_request",
+  "pull_request_closed",
+  "pull_request_metadata",
+  "push",
+  "release",
+  "tag",
+] }
+images = { type = "Vec<String>", default = "vec![]" }
+name = { type = "String" }
+note = { type = "String" }
+value = { type = "String" }
+

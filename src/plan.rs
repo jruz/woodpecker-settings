@@ -2,10 +2,8 @@ use std::collections::HashMap;
 
 use colored::Colorize as _;
 
-use crate::config::{
-    ApprovalMode, SecretConfig, Settings, TrustedConfig, Visibility, WebhookEvent,
-};
-use crate::schema::Secret;
+use crate::config::{SecretConfig, Settings};
+use crate::schema::{ModelTrustedConfigurationPatch, Secret, WebhookEvent};
 
 pub struct PlanResult {
     pub has_changes: bool,
@@ -23,6 +21,7 @@ pub struct SecretsPlanResult {
     pub lines: Vec<String>,
 }
 
+#[must_use]
 pub fn plan_settings(desired: &Settings, current: &Settings) -> PlanResult {
     let mut has_changes = false;
     let mut lines = vec![String::new(), "Repository Settings:".cyan().to_string()];
@@ -45,45 +44,9 @@ pub fn plan_settings(desired: &Settings, current: &Settings) -> PlanResult {
         lines.push(line);
     }
 
-    if let Some(desired_val) = &desired.config {
-        let current_val = current.config.as_deref();
-        let line = format_diff_string("config", current_val, Some(desired_val));
-        if current_val != Some(desired_val.as_str()) {
-            has_changes = true;
-        }
-        lines.push(line);
-    }
-
-    if let Some(desired_val) = desired.timeout {
-        let current_val = current.timeout;
-        let line = format_diff_i64("timeout", current_val, Some(desired_val));
-        if current_val != Some(desired_val) {
-            has_changes = true;
-        }
-        lines.push(line);
-    }
-
-    if let Some(desired_val) = &desired.visibility {
-        let current_val = current.visibility.as_ref();
-        let line = format_diff_visibility("visibility", current_val, Some(desired_val));
-        if current_val != Some(desired_val) {
-            has_changes = true;
-        }
-        lines.push(line);
-    }
-
-    if let Some(desired_val) = &desired.require_approval {
-        let current_val = current.require_approval.as_ref();
-        let line = format_diff_approval("require_approval", current_val, Some(desired_val));
-        if current_val != Some(desired_val) {
-            has_changes = true;
-        }
-        lines.push(line);
-    }
-
-    if let Some(desired_val) = &desired.netrc_trusted {
-        let current_val = current.netrc_trusted.as_ref();
-        let line = format_diff_vec_string("netrc_trusted", current_val, Some(desired_val));
+    if let Some(desired_val) = &desired.approval_allowed_users {
+        let current_val = current.approval_allowed_users.as_ref();
+        let line = format_diff_vec_string("approval_allowed_users", current_val, Some(desired_val));
         if current_val != Some(desired_val) {
             has_changes = true;
         }
@@ -103,6 +66,51 @@ pub fn plan_settings(desired: &Settings, current: &Settings) -> PlanResult {
         lines.push(line);
     }
 
+    if let Some(desired_val) = &desired.config_extension_endpoint {
+        let current_val = current.config_extension_endpoint.as_deref();
+        let line = format_diff_string("config_extension_endpoint", current_val, Some(desired_val));
+        if current_val != Some(desired_val.as_str()) {
+            has_changes = true;
+        }
+        lines.push(line);
+    }
+
+    if let Some(desired_val) = &desired.config_file {
+        let current_val = current.config_file.as_deref();
+        let line = format_diff_string("config_file", current_val, Some(desired_val));
+        if current_val != Some(desired_val.as_str()) {
+            has_changes = true;
+        }
+        lines.push(line);
+    }
+
+    if let Some(desired_val) = &desired.netrc_trusted {
+        let current_val = current.netrc_trusted.as_ref();
+        let line = format_diff_vec_string("netrc_trusted", current_val, Some(desired_val));
+        if current_val != Some(desired_val) {
+            has_changes = true;
+        }
+        lines.push(line);
+    }
+
+    if let Some(desired_val) = &desired.require_approval {
+        let current_val = current.require_approval.as_deref();
+        let line = format_diff_string("require_approval", current_val, Some(desired_val));
+        if current_val != Some(desired_val.as_str()) {
+            has_changes = true;
+        }
+        lines.push(line);
+    }
+
+    if let Some(desired_val) = desired.timeout {
+        let current_val = current.timeout;
+        let line = format_diff_i64("timeout", current_val, Some(desired_val));
+        if current_val != Some(desired_val) {
+            has_changes = true;
+        }
+        lines.push(line);
+    }
+
     if let Some(desired_val) = &desired.trusted {
         let current_val = current.trusted.as_ref();
         let trusted_lines = format_diff_trusted("trusted", current_val, Some(desired_val));
@@ -110,6 +118,15 @@ pub fn plan_settings(desired: &Settings, current: &Settings) -> PlanResult {
             has_changes = true;
         }
         lines.extend(trusted_lines);
+    }
+
+    if let Some(desired_val) = &desired.visibility {
+        let current_val = current.visibility.as_deref();
+        let line = format_diff_string("visibility", current_val, Some(desired_val));
+        if current_val != Some(desired_val.as_str()) {
+            has_changes = true;
+        }
+        lines.push(line);
     }
 
     PlanResult { has_changes, lines }
@@ -178,34 +195,6 @@ fn format_diff_i64(key: &str, current: Option<i64>, desired: Option<i64>) -> Str
     }
 }
 
-fn format_diff_visibility(
-    key: &str,
-    current: Option<&Visibility>,
-    desired: Option<&Visibility>,
-) -> String {
-    let current_str = current.map(visibility_to_str);
-    let desired_str = desired.map(visibility_to_str);
-    format_diff_string(key, current_str, desired_str)
-}
-
-fn visibility_to_str(vis: &Visibility) -> &str {
-    vis.as_ref()
-}
-
-fn format_diff_approval(
-    key: &str,
-    current: Option<&ApprovalMode>,
-    desired: Option<&ApprovalMode>,
-) -> String {
-    let current_str = current.map(approval_to_str);
-    let desired_str = desired.map(approval_to_str);
-    format_diff_string(key, current_str, desired_str)
-}
-
-fn approval_to_str(mode: &ApprovalMode) -> &str {
-    mode.as_ref()
-}
-
 fn format_diff_vec_string(
     key: &str,
     current: Option<&Vec<String>>,
@@ -267,8 +256,8 @@ fn event_to_str(event: &WebhookEvent) -> &str {
 
 fn format_diff_trusted(
     key: &str,
-    current: Option<&TrustedConfig>,
-    desired: Option<&TrustedConfig>,
+    current: Option<&ModelTrustedConfigurationPatch>,
+    desired: Option<&ModelTrustedConfigurationPatch>,
 ) -> Vec<String> {
     match (current, desired) {
         (Some(cur), Some(des)) if cur == des => format_trusted_unchanged(key, cur),
@@ -278,7 +267,7 @@ fn format_diff_trusted(
     }
 }
 
-fn format_trusted_unchanged(key: &str, cur: &TrustedConfig) -> Vec<String> {
+fn format_trusted_unchanged(key: &str, cur: &ModelTrustedConfigurationPatch) -> Vec<String> {
     vec![
         format!("    {key}:"),
         format!("        network: {}", cur.network.unwrap_or(false)),
@@ -287,7 +276,7 @@ fn format_trusted_unchanged(key: &str, cur: &TrustedConfig) -> Vec<String> {
     ]
 }
 
-fn format_trusted_new(key: &str, des: &TrustedConfig) -> Vec<String> {
+fn format_trusted_new(key: &str, des: &ModelTrustedConfigurationPatch) -> Vec<String> {
     let mut lines = vec![
         format!("    {}   {}:", "+".green(), key)
             .green()
@@ -319,7 +308,11 @@ fn format_trusted_new(key: &str, des: &TrustedConfig) -> Vec<String> {
     lines
 }
 
-fn format_trusted_changed(key: &str, cur: &TrustedConfig, des: &TrustedConfig) -> Vec<String> {
+fn format_trusted_changed(
+    key: &str,
+    cur: &ModelTrustedConfigurationPatch,
+    des: &ModelTrustedConfigurationPatch,
+) -> Vec<String> {
     let mut lines = vec![format!("    {key}:")];
 
     format_trusted_field_diff(&mut lines, "network", cur.network, des.network);
@@ -439,6 +432,7 @@ fn format_secret_diff(name: &str, desired: &SecretConfig, current: &Secret) -> V
     diff_lines
 }
 
+#[must_use]
 pub fn plan_secrets(
     desired: &HashMap<String, SecretConfig>,
     current: &[Secret],
@@ -491,11 +485,9 @@ pub fn plan_secrets(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::WebhookEvent as ConfigEvent;
-    use crate::schema::WebhookEvent as SchemaEvent;
 
     fn make_secret_config(
-        events: Option<Vec<ConfigEvent>>,
+        events: Option<Vec<WebhookEvent>>,
         images: Option<Vec<String>>,
     ) -> SecretConfig {
         SecretConfig {
@@ -505,7 +497,7 @@ mod tests {
         }
     }
 
-    fn make_secret(events: Option<Vec<SchemaEvent>>, images: Option<Vec<String>>) -> Secret {
+    fn make_secret(events: Option<Vec<WebhookEvent>>, images: Option<Vec<String>>) -> Secret {
         Secret {
             events,
             id: Some(1),
@@ -520,33 +512,33 @@ mod tests {
 
     #[test]
     fn secrets_match_with_same_events() {
-        let desired = make_secret_config(Some(vec![ConfigEvent::Push, ConfigEvent::Tag]), None);
-        let current = make_secret(Some(vec![SchemaEvent::Push, SchemaEvent::Tag]), None);
+        let desired = make_secret_config(Some(vec![WebhookEvent::Push, WebhookEvent::Tag]), None);
+        let current = make_secret(Some(vec![WebhookEvent::Push, WebhookEvent::Tag]), None);
         assert!(secrets_match(&desired, &current));
     }
 
     #[test]
     fn secrets_match_with_different_events() {
-        let desired = make_secret_config(Some(vec![ConfigEvent::Push, ConfigEvent::Tag]), None);
-        let current = make_secret(Some(vec![SchemaEvent::Push]), None);
+        let desired = make_secret_config(Some(vec![WebhookEvent::Push, WebhookEvent::Tag]), None);
+        let current = make_secret(Some(vec![WebhookEvent::Push]), None);
         assert!(!secrets_match(&desired, &current));
     }
 
     #[test]
     fn secrets_match_with_reordered_events() {
-        let desired = make_secret_config(Some(vec![ConfigEvent::Tag, ConfigEvent::Push]), None);
-        let current = make_secret(Some(vec![SchemaEvent::Push, SchemaEvent::Tag]), None);
+        let desired = make_secret_config(Some(vec![WebhookEvent::Tag, WebhookEvent::Push]), None);
+        let current = make_secret(Some(vec![WebhookEvent::Push, WebhookEvent::Tag]), None);
         assert!(!secrets_match(&desired, &current));
     }
 
     #[test]
     fn secrets_match_with_same_images() {
         let desired = make_secret_config(
-            Some(vec![ConfigEvent::Push]),
+            Some(vec![WebhookEvent::Push]),
             Some(vec!["alpine".to_string()]),
         );
         let current = make_secret(
-            Some(vec![SchemaEvent::Push]),
+            Some(vec![WebhookEvent::Push]),
             Some(vec!["alpine".to_string()]),
         );
         assert!(secrets_match(&desired, &current));
@@ -555,11 +547,11 @@ mod tests {
     #[test]
     fn secrets_match_with_different_images() {
         let desired = make_secret_config(
-            Some(vec![ConfigEvent::Push]),
+            Some(vec![WebhookEvent::Push]),
             Some(vec!["alpine".to_string(), "ubuntu".to_string()]),
         );
         let current = make_secret(
-            Some(vec![SchemaEvent::Push]),
+            Some(vec![WebhookEvent::Push]),
             Some(vec!["alpine".to_string()]),
         );
         assert!(!secrets_match(&desired, &current));
@@ -575,7 +567,7 @@ mod tests {
     #[test]
     fn secrets_match_desired_none_current_some() {
         let desired = make_secret_config(None, None);
-        let current = make_secret(Some(vec![SchemaEvent::Push]), None);
+        let current = make_secret(Some(vec![WebhookEvent::Push]), None);
         assert!(!secrets_match(&desired, &current));
     }
 }

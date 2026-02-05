@@ -6,110 +6,10 @@ use std::path::PathBuf;
 use color_eyre::Result;
 use color_eyre::eyre::eyre;
 
-const REPO_PATCH_META: &[FieldMeta] = &[
-    FieldMeta {
-        description: "Allow deployment pipelines",
-        example: "true",
-        name: "allow_deploy",
-    },
-    FieldMeta {
-        description: "Allow pull request pipelines",
-        example: "true",
-        name: "allow_pr",
-    },
-    FieldMeta {
-        description: "Cancel running pipelines on new events",
-        example: "[\"push\", \"pull_request\"]",
-        name: "cancel_previous_pipeline_events",
-    },
-    FieldMeta {
-        description: "Pipeline configuration path",
-        example: "\".woodpecker/\"",
-        name: "config_file",
-    },
-    FieldMeta {
-        description: "Plugins receiving git credentials",
-        example: "[\"plugin/git\"]",
-        name: "netrc_trusted",
-    },
-    FieldMeta {
-        description: "Approval mode for pipelines",
-        example: "\"forks\"",
-        name: "require_approval",
-    },
-    FieldMeta {
-        description: "Pipeline timeout in minutes",
-        example: "60",
-        name: "timeout",
-    },
-    FieldMeta {
-        description: "Repository visibility",
-        example: "\"public\"",
-        name: "visibility",
-    },
-];
-
-const SECRET_META: &[FieldMeta] = &[
-    FieldMeta {
-        description: "Events when secret is available (required)",
-        example: "[\"push\", \"tag\"]",
-        name: "events",
-    },
-    FieldMeta {
-        description: "Limit secret to specific images",
-        example: "[\"alpine\"]",
-        name: "images",
-    },
-    FieldMeta {
-        description: "Secret value (plaintext or age-encrypted)",
-        example: "\"plaintext or encrypted\"",
-        name: "value",
-    },
-];
-
-const TARGET_TYPES: &[(&str, &str)] = &[
-    ("model.ApprovalMode", "ApprovalMode"),
-    ("Repo", "Repo"),
-    ("RepoPatch", "RepoPatch"),
-    ("RepoVisibility", "RepoVisibility"),
-    ("Secret", "Secret"),
-    ("SecretPatch", "SecretPatch"),
-    ("model.TrustedConfiguration", "TrustedConfiguration"),
-    (
-        "model.TrustedConfigurationPatch",
-        "TrustedConfigurationPatch",
-    ),
-    ("WebhookEvent", "WebhookEvent"),
-];
-
-const TRUSTED_CONFIG_META: &[FieldMeta] = &[
-    FieldMeta {
-        description: "Allow network access",
-        example: "false",
-        name: "network",
-    },
-    FieldMeta {
-        description: "Allow security escalation",
-        example: "false",
-        name: "security",
-    },
-    FieldMeta {
-        description: "Allow volume mounting",
-        example: "false",
-        name: "volumes",
-    },
-];
-
 #[derive(clap::Parser)]
 #[command(name = "codegen")]
 #[command(about = "Generate Rust types from Woodpecker API swagger.json")]
 struct Cli;
-
-struct FieldMeta {
-    description: &'static str,
-    example: &'static str,
-    name: &'static str,
-}
 
 enum ParsedType {
     Array(Box<Self>),
@@ -163,6 +63,8 @@ struct SwaggerItems {
 
 #[derive(serde::Deserialize)]
 struct SwaggerProperty {
+    #[serde(rename = "enum")]
+    enum_values: Option<Vec<serde_json::Value>>,
     items: Option<SwaggerItems>,
     #[serde(rename = "$ref")]
     ref_path: Option<String>,
@@ -199,59 +101,23 @@ fn find_common_prefix(variants: &[String]) -> Option<String> {
         .then(|| first.chars().take(prefix_len).collect::<String>())
 }
 
-fn get_woodpecker_server() -> Result<String> {
-    std::env::var("WOODPECKER_SERVER")
-        .map_err(|env_err| eyre!("Missing environment variable WOODPECKER_SERVER: {env_err}"))
-}
-
-fn fetch_version(http: &reqwest::blocking::Client, server: &str) -> Result<String> {
-    let url = format!("{}/version", server.trim_end_matches('/'));
-
-    let response = http.get(&url).send()?;
-
-    if !response.status().is_success() {
-        return Err(eyre!(
-            "Failed to fetch version: status {}",
-            response.status()
-        ));
-    }
-
-    let version_response: VersionResponse = response.json()?;
-
-    Ok(version_response.version)
-}
-
-fn fetch_swagger(http: &reqwest::blocking::Client, server: &str) -> Result<String> {
-    let url = format!("{}/swagger/doc.json", server.trim_end_matches('/'));
-
-    let response = http.get(&url).send()?;
-
-    if !response.status().is_success() {
-        return Err(eyre!(
-            "Failed to fetch swagger: status {}",
-            response.status()
-        ));
-    }
-
-    let body = response.text()?;
-
-    Ok(body)
-}
-
 fn parse_swagger(swagger_json: &str) -> Result<SwaggerDoc> {
     serde_json::from_str(swagger_json).map_err(|err| eyre!("Failed to parse swagger JSON: {err}"))
 }
 
+fn sanitize_name(name: &str) -> String {
+    name.split(|char: char| !char.is_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .map(snake_to_pascal_case)
+        .collect()
+}
+
 fn resolve_ref(ref_path: &str) -> String {
-    let swagger_name = ref_path
-        .strip_prefix("#/definitions/")
-        .map_or(ref_path, |name| name);
-    for (swagger, rust) in TARGET_TYPES {
-        if *swagger == swagger_name {
-            return rust.to_string();
-        }
-    }
-    swagger_name.to_string()
+    let swagger_name = match ref_path.strip_prefix("#/definitions/") {
+        Some(stripped) => stripped,
+        None => ref_path,
+    };
+    sanitize_name(swagger_name)
 }
 
 fn parse_items_type(items: &SwaggerItems) -> ParsedType {
@@ -265,9 +131,36 @@ fn parse_items_type(items: &SwaggerItems) -> ParsedType {
     }
 }
 
-fn parse_property_type(prop: &SwaggerProperty) -> ParsedType {
+fn find_enum_by_values<'enums>(
+    enums: &'enums [ParsedEnum],
+    values: &[serde_json::Value],
+) -> Option<&'enums ParsedEnum> {
+    let value_strs: Vec<&str> = values
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .collect();
+
+    enums.iter().find(|parsed_enum| {
+        if parsed_enum.variants.len() != value_strs.len() {
+            return false;
+        }
+        parsed_enum
+            .variants
+            .iter()
+            .all(|variant| value_strs.contains(&variant.serde_name.as_str()))
+    })
+}
+
+fn parse_property_type(prop: &SwaggerProperty, enums: &[ParsedEnum]) -> ParsedType {
     if let Some(ref_path) = &prop.ref_path {
         return ParsedType::Reference(resolve_ref(ref_path));
+    }
+
+    // Check for inline enum values and try to match to a known enum
+    if let Some(enum_values) = &prop.enum_values
+        && let Some(matching_enum) = find_enum_by_values(enums, enum_values)
+    {
+        return ParsedType::Reference(matching_enum.name.clone());
     }
 
     match prop.type_name.as_deref() {
@@ -320,13 +213,17 @@ fn extract_enum(name: &str, def: &SwaggerDefinition) -> Option<ParsedEnum> {
     })
 }
 
-fn extract_struct(name: &str, def: &SwaggerDefinition) -> Option<ParsedStruct> {
+fn extract_struct(
+    name: &str,
+    def: &SwaggerDefinition,
+    enums: &[ParsedEnum],
+) -> Option<ParsedStruct> {
     let properties = def.properties.as_ref()?;
 
     let fields = properties
         .iter()
         .map(|(field_name, prop)| ParsedField {
-            field_type: parse_property_type(prop),
+            field_type: parse_property_type(prop, enums),
             name: field_name.clone(),
         })
         .collect();
@@ -337,28 +234,30 @@ fn extract_struct(name: &str, def: &SwaggerDefinition) -> Option<ParsedStruct> {
     })
 }
 
-fn extract_definitions(swagger: &SwaggerDoc) -> Result<(Vec<ParsedEnum>, Vec<ParsedStruct>)> {
+fn extract_definitions(swagger: &SwaggerDoc) -> (Vec<ParsedEnum>, Vec<ParsedStruct>) {
     let mut enums = Vec::new();
-    let mut structs = Vec::new();
-
-    for (swagger_name, rust_name) in TARGET_TYPES {
-        let def = swagger
-            .definitions
-            .get(*swagger_name)
-            .ok_or_else(|| eyre!("Definition not found: {swagger_name}"))?;
-
-        if let Some(parsed) = extract_enum(rust_name, def) {
+    for (swagger_name, def) in &swagger.definitions {
+        let rust_name = sanitize_name(swagger_name);
+        if let Some(parsed) = extract_enum(&rust_name, def) {
             enums.push(parsed);
-        } else if let Some(parsed) = extract_struct(rust_name, def) {
-            structs.push(parsed);
-        } else {
-            return Err(eyre!(
-                "Definition {swagger_name} is neither enum nor struct"
-            ));
         }
     }
 
-    Ok((enums, structs))
+    enums.sort_by(|lhs, rhs| lhs.name.cmp(&rhs.name));
+
+    let mut structs = Vec::new();
+    for (swagger_name, def) in &swagger.definitions {
+        let rust_name = sanitize_name(swagger_name);
+        if def.enum_values.is_none()
+            && let Some(parsed) = extract_struct(&rust_name, def, &enums)
+        {
+            structs.push(parsed);
+        }
+    }
+
+    structs.sort_by(|lhs, rhs| lhs.name.cmp(&rhs.name));
+
+    (enums, structs)
 }
 
 fn parsed_type_to_rust(parsed_type: &ParsedType) -> String {
@@ -406,7 +305,7 @@ pub const API_VERSION: &str = "{version}";
 
 fn write_enum(code: &mut String, parsed_enum: &ParsedEnum) -> Result<()> {
     code.push('\n');
-    code.push_str("#[derive(Debug, Clone, AsRefStr, Deserialize, Serialize)]\n");
+    code.push_str("#[derive(Debug, Clone, PartialEq, Eq, AsRefStr, Deserialize, Serialize)]\n");
     writeln!(code, "pub enum {} {{", parsed_enum.name)
         .map_err(|err| eyre!("Failed to write enum: {err}"))?;
     for variant in &parsed_enum.variants {
@@ -449,86 +348,247 @@ fn pascal_to_screaming_snake(pascal: &str) -> String {
     result
 }
 
+fn is_rust_keyword(name: &str) -> bool {
+    matches!(
+        name,
+        "as" | "break"
+            | "const"
+            | "continue"
+            | "crate"
+            | "else"
+            | "enum"
+            | "extern"
+            | "false"
+            | "fn"
+            | "for"
+            | "if"
+            | "impl"
+            | "in"
+            | "let"
+            | "loop"
+            | "match"
+            | "mod"
+            | "move"
+            | "mut"
+            | "pub"
+            | "ref"
+            | "return"
+            | "self"
+            | "Self"
+            | "static"
+            | "struct"
+            | "super"
+            | "trait"
+            | "true"
+            | "type"
+            | "unsafe"
+            | "use"
+            | "where"
+            | "while"
+            | "async"
+            | "await"
+            | "dyn"
+            | "abstract"
+            | "become"
+            | "box"
+            | "do"
+            | "final"
+            | "macro"
+            | "override"
+            | "priv"
+            | "typeof"
+            | "unsized"
+            | "virtual"
+            | "yield"
+            | "try"
+    )
+}
+
 fn write_struct(code: &mut String, parsed_struct: &ParsedStruct) -> Result<()> {
     code.push('\n');
-    code.push_str("#[derive(Debug, Clone, Deserialize, Serialize)]\n");
+    code.push_str("#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]\n");
     writeln!(code, "pub struct {} {{", parsed_struct.name)
         .map_err(|err| eyre!("Failed to write struct: {err}"))?;
     for field in &parsed_struct.fields {
         let rust_type = parsed_type_to_rust(&field.field_type);
+        let field_name = if is_rust_keyword(&field.name) {
+            format!("r#{}", field.name)
+        } else {
+            field.name.clone()
+        };
         code.push_str("    #[serde(skip_serializing_if = \"Option::is_none\")]\n");
-        writeln!(code, "    pub {}: Option<{rust_type}>,", field.name)
+        writeln!(code, "    pub {field_name}: Option<{rust_type}>,")
             .map_err(|err| eyre!("Failed to write struct field: {err}"))?;
     }
     code.push_str("}\n");
     Ok(())
 }
 
-fn collect_enum_values(enums: &[ParsedEnum], name: &str) -> String {
-    match enums.iter().find(|parsed| parsed.name == name) {
-        Some(parsed) => parsed
-            .variants
-            .iter()
-            .map(|variant| variant.serde_name.as_str())
-            .collect::<Vec<_>>()
-            .join(", "),
-        None => String::new(),
+fn find_enum<'enums>(enums: &'enums [ParsedEnum], name: &str) -> Option<&'enums ParsedEnum> {
+    enums.iter().find(|parsed| parsed.name == name)
+}
+
+/// User-friendly type display (strips Patch suffix)
+fn parsed_type_to_friendly_schema(parsed_type: &ParsedType) -> String {
+    match parsed_type {
+        ParsedType::Array(inner) => format!("Vec<{}>", parsed_type_to_friendly_schema(inner)),
+        ParsedType::Boolean => "bool".to_string(),
+        ParsedType::Integer => "i64".to_string(),
+        ParsedType::Reference(name) => friendly_type_name(name).to_string(),
+        ParsedType::String => "String".to_string(),
     }
 }
 
-fn write_field_line(help: &mut String, field: &FieldMeta) -> Result<()> {
-    let column_width: usize = 34;
-    let padding = column_width.saturating_sub(field.name.len() + field.example.len() + 3);
-    writeln!(
-        help,
-        "{} = {}{:padding$}# {}",
-        field.name, field.example, "", field.description
-    )
-    .map_err(|err| eyre!("Failed to write field line: {err}"))
+fn get_default_value(parsed_type: &ParsedType) -> Option<String> {
+    match parsed_type {
+        ParsedType::Array(_) => Some("vec![]".to_string()),
+        ParsedType::Boolean => Some("false".to_string()),
+        ParsedType::Integer | ParsedType::Reference(_) | ParsedType::String => None,
+    }
 }
 
-fn generate_settings_help(enums: &[ParsedEnum]) -> Result<String> {
-    let approval_modes = collect_enum_values(enums, "ApprovalMode");
-    let visibilities = collect_enum_values(enums, "RepoVisibility");
-    let events = collect_enum_values(enums, "WebhookEvent");
+fn write_enum_values(help: &mut String, parsed_enum: &ParsedEnum) -> Result<()> {
+    writeln!(help, "values = [").map_err(|err| eyre!("Failed to write values: {err}"))?;
+    for variant in &parsed_enum.variants {
+        writeln!(help, "  \"{}\",", variant.serde_name)
+            .map_err(|err| eyre!("Failed to write variant: {err}"))?;
+    }
+    write!(help, "]").map_err(|err| eyre!("Failed to write values end: {err}"))?;
+    Ok(())
+}
 
-    let mut help = String::from("Available settings for woodpecker-settings.toml:\n\n");
+fn write_struct_fields(
+    help: &mut String,
+    parsed_struct: &ParsedStruct,
+    enums: &[ParsedEnum],
+) -> Result<()> {
+    for field in &parsed_struct.fields {
+        let type_str = parsed_type_to_friendly_schema(&field.field_type);
+        let default_value = get_default_value(&field.field_type);
 
-    help.push_str("[repo]\n");
-    help.push_str("full_name = \"owner/repo\"         # Repository full name (required)\n\n");
+        let enum_ref = match &field.field_type {
+            ParsedType::Reference(name) => find_enum(enums, name),
+            ParsedType::Array(inner) => match inner.as_ref() {
+                ParsedType::Reference(name) => find_enum(enums, name),
+                ParsedType::Array(_)
+                | ParsedType::Boolean
+                | ParsedType::Integer
+                | ParsedType::String => None,
+            },
+            ParsedType::Boolean | ParsedType::Integer | ParsedType::String => None,
+        };
 
-    help.push_str("[settings]\n");
-    for field in REPO_PATCH_META {
-        write_field_line(&mut help, field)?;
+        if let Some(parsed_enum) = enum_ref {
+            // Field with enum values - use multiline format
+            write!(help, "{} = {{ type = \"{}\"", field.name, type_str)
+                .map_err(|err| eyre!("Failed to write field: {err}"))?;
+            if let Some(default) = default_value {
+                write!(help, ", default = \"{default}\"")
+                    .map_err(|err| eyre!("Failed to write default: {err}"))?;
+            }
+            write!(help, ", ").map_err(|err| eyre!("Failed to write comma: {err}"))?;
+            write_enum_values(help, parsed_enum)?;
+            writeln!(help, " }}").map_err(|err| eyre!("Failed to write field end: {err}"))?;
+        } else {
+            // Regular field - use inline format
+            write!(help, "{} = {{ type = \"{}\"", field.name, type_str)
+                .map_err(|err| eyre!("Failed to write field: {err}"))?;
+            if let Some(default) = default_value {
+                write!(help, ", default = \"{default}\"")
+                    .map_err(|err| eyre!("Failed to write default: {err}"))?;
+            }
+            writeln!(help, " }}").map_err(|err| eyre!("Failed to write field end: {err}"))?;
+        }
+    }
+    Ok(())
+}
+
+fn collect_referenced_structs(
+    parsed_struct: &ParsedStruct,
+    structs: &[ParsedStruct],
+    collected: &mut std::collections::HashSet<String>,
+) {
+    for field in &parsed_struct.fields {
+        let ref_name = match &field.field_type {
+            ParsedType::Reference(name) => Some(name.clone()),
+            ParsedType::Array(inner) => match inner.as_ref() {
+                ParsedType::Reference(name) => Some(name.clone()),
+                ParsedType::Array(_)
+                | ParsedType::Boolean
+                | ParsedType::Integer
+                | ParsedType::String => None,
+            },
+            ParsedType::Boolean | ParsedType::Integer | ParsedType::String => None,
+        };
+
+        if let Some(name) = ref_name
+            && let Some(referenced) = structs.iter().find(|item| item.name == name)
+            && collected.insert(name)
+        {
+            collect_referenced_structs(referenced, structs, collected);
+        }
+    }
+}
+
+fn get_writable_types(structs: &[ParsedStruct]) -> Vec<&ParsedStruct> {
+    let mut needed: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    for parsed_struct in structs {
+        if parsed_struct.name.ends_with("Patch") {
+            needed.insert(parsed_struct.name.clone());
+            collect_referenced_structs(parsed_struct, structs, &mut needed);
+        }
     }
 
-    write!(help, "\n# require_approval values: {approval_modes}\n")
-        .map_err(|err| eyre!("Failed to write help: {err}"))?;
-    writeln!(help, "# visibility values: {visibilities}")
-        .map_err(|err| eyre!("Failed to write help: {err}"))?;
-    writeln!(help, "# cancel_previous_pipeline_events values: {events}")
-        .map_err(|err| eyre!("Failed to write help: {err}"))?;
+    structs
+        .iter()
+        .filter(|item| needed.contains(&item.name))
+        .collect()
+}
 
-    help.push_str("\n[settings.trusted]               # Requires admin privileges\n");
-    for field in TRUSTED_CONFIG_META {
-        write_field_line(&mut help, field)?;
+fn friendly_type_name(name: &str) -> &str {
+    match name.strip_suffix("Patch") {
+        Some(stripped) => stripped,
+        None => name,
     }
+}
 
-    help.push_str("\n[secrets.MY_SECRET]              # Secret name becomes the key\n");
-    for field in SECRET_META {
-        write_field_line(&mut help, field)?;
+fn generate_settings_help(
+    enums: &[ParsedEnum],
+    structs: &[ParsedStruct],
+    version: &str,
+) -> Result<String> {
+    let mut help = String::from("# woodpecker-settings.toml schema\n");
+    writeln!(help, "# API version: {version}")
+        .map_err(|err| eyre!("Failed to write version: {err}"))?;
+    help.push('\n');
+
+    // Only include Patch types and their struct dependencies
+    let writable_types = get_writable_types(structs);
+
+    for parsed_struct in writable_types {
+        let display_name = friendly_type_name(&parsed_struct.name);
+        writeln!(help, "[{display_name}]")
+            .map_err(|err| eyre!("Failed to write struct header: {err}"))?;
+        write_struct_fields(&mut help, parsed_struct, enums)?;
+        help.push('\n');
     }
-    write!(help, "\n# events values: {events}\n")
-        .map_err(|err| eyre!("Failed to write help: {err}"))?;
 
     Ok(help)
 }
 
-fn write_settings_help(code: &mut String, enums: &[ParsedEnum]) -> Result<()> {
-    let help = generate_settings_help(enums)?;
-    code.push('\n');
-    writeln!(code, "pub const SETTINGS_HELP: &str = r#\"{help}\"#;")
-        .map_err(|err| eyre!("Failed to write settings help: {err}"))
+fn write_settings_schema_file(
+    enums: &[ParsedEnum],
+    structs: &[ParsedStruct],
+    version: &str,
+    path: &PathBuf,
+) -> Result<()> {
+    let help = generate_settings_help(enums, structs, version)?;
+    let mut file = std::fs::File::create(path)
+        .map_err(|err| eyre!("Failed to create {}: {err}", path.display()))?;
+    file.write_all(help.as_bytes())
+        .map_err(|err| eyre!("Failed to write {}: {err}", path.display()))?;
+    Ok(())
 }
 
 fn generate_rust_code(
@@ -545,7 +605,8 @@ fn generate_rust_code(
         write_enum_names_const(&mut code, webhook_event)?;
     }
 
-    write_settings_help(&mut code, enums)?;
+    code.push('\n');
+    code.push_str("pub const SETTINGS_HELP: &str = include_str!(\"settings-schema.toml\");\n");
 
     for parsed_enum in enums {
         write_enum(&mut code, parsed_enum)?;
@@ -558,22 +619,59 @@ fn generate_rust_code(
     Ok(code)
 }
 
-fn get_output_path() -> PathBuf {
-    let manifest_dir = match std::env::var("CARGO_MANIFEST_DIR") {
-        Ok(dir) => dir,
-        Err(_env_err) => ".".to_string(),
-    };
-    PathBuf::from(manifest_dir).join("src").join("schema.rs")
+fn get_src_dir() -> PathBuf {
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".to_string());
+    PathBuf::from(manifest_dir).join("src")
 }
 
-fn write_schema(code: &str, path: &PathBuf) -> Result<()> {
+fn get_schema_rs_path() -> PathBuf {
+    get_src_dir().join("schema.rs")
+}
+
+fn get_settings_schema_path() -> PathBuf {
+    get_src_dir().join("settings-schema.toml")
+}
+
+fn write_file(content: &str, path: &PathBuf) -> Result<()> {
     let mut file = std::fs::File::create(path)
         .map_err(|err| eyre!("Failed to create {}: {err}", path.display()))?;
 
-    file.write_all(code.as_bytes())
+    file.write_all(content.as_bytes())
         .map_err(|err| eyre!("Failed to write {}: {err}", path.display()))?;
 
     Ok(())
+}
+
+fn get_server_url() -> Result<String> {
+    std::env::var("WOODPECKER_SERVER")
+        .map_err(|err| eyre!("Missing environment variable WOODPECKER_SERVER: {err}"))
+}
+
+fn fetch_version(server: &str) -> Result<String> {
+    let url = format!("{}/version", server.trim_end_matches('/'));
+    let http = reqwest::blocking::Client::new();
+    let response = http.get(&url).send()?;
+
+    if !response.status().is_success() {
+        return Err(eyre!("API request failed: {}", response.status()));
+    }
+
+    let version_response: VersionResponse = response.json()?;
+    Ok(version_response.version)
+}
+
+fn fetch_swagger(server: &str) -> Result<String> {
+    let url = format!("{}/swagger/doc.json", server.trim_end_matches('/'));
+    let http = reqwest::blocking::Client::new();
+    let response = http.get(&url).send()?;
+
+    if !response.status().is_success() {
+        return Err(eyre!("API request failed: {}", response.status()));
+    }
+
+    response
+        .text()
+        .map_err(|err| eyre!("Failed to read swagger response: {err}"))
 }
 
 fn main() -> Result<()> {
@@ -581,19 +679,18 @@ fn main() -> Result<()> {
 
     let _cli = <Cli as clap::Parser>::parse();
 
-    let server = get_woodpecker_server()?;
-    let http = reqwest::blocking::Client::new();
+    let server = get_server_url()?;
 
-    let version = fetch_version(&http, &server)?;
+    let version = fetch_version(&server)?;
     println!("Server version: {version}");
 
-    let swagger_json = fetch_swagger(&http, &server)?;
+    let swagger_json = fetch_swagger(&server)?;
     println!("Swagger document: {} bytes", swagger_json.len());
 
     let swagger = parse_swagger(&swagger_json)?;
     println!("Definitions found: {}", swagger.definitions.len());
 
-    let (enums, structs) = extract_definitions(&swagger)?;
+    let (enums, structs) = extract_definitions(&swagger);
 
     println!("\nParsed enums:");
     for parsed_enum in &enums {
@@ -620,11 +717,14 @@ fn main() -> Result<()> {
         }
     }
 
+    let schema_rs_path = get_schema_rs_path();
     let code = generate_rust_code(&enums, &structs, &version, &server)?;
-    let output_path = get_output_path();
+    write_file(&code, &schema_rs_path)?;
+    println!("\nGenerated: {}", schema_rs_path.display());
 
-    write_schema(&code, &output_path)?;
-    println!("\nGenerated: {}", output_path.display());
+    let settings_schema_path = get_settings_schema_path();
+    write_settings_schema_file(&enums, &structs, &version, &settings_schema_path)?;
+    println!("Generated: {}", settings_schema_path.display());
 
     Ok(())
 }
