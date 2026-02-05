@@ -1,35 +1,28 @@
 # Woodpecker Settings
 
-CLI tool that applies declarative repository settings to Woodpecker CI using a TOML configuration file.
+- CLI tool that applies declarative repository settings to Woodpecker CI
+- Config file: `woodpecker-settings.toml`
 
 ## Documentation
 
-- [Specification](specs/woodpecker-settings.md) - Full spec with API details
+- Specs are split across `specs/app.md`, `specs/codegen.md`, and `specs/features/*`
 
-## Quick Reference
+## Binaries
 
-```sh
-# Show planned changes without applying
-woodpecker-settings plan
+### woodpecker-settings
 
-# Apply settings from woodpecker-settings.toml
-woodpecker-settings apply
+- Main CLI tool
+- Reads `woodpecker-settings.toml` and syncs settings to Woodpecker CI
+- Run: `cargo run --bin woodpecker-settings`
 
-# Initialize config from current server settings
-woodpecker-settings init
+### codegen
 
-# Add or update a secret (encrypts and saves to config)
-woodpecker-settings secrets set SECRET_NAME "secret value"
-
-# Edit secrets in $EDITOR (decrypts, opens editor, re-encrypts)
-woodpecker-settings secrets edit
-
-# Show age public key for encrypting secrets
-woodpecker-settings --show-age-pubkey
-
-# Show available settings
-woodpecker-settings --list-settings
-```
+- Generates Rust types from Woodpecker Swagger API
+- Requires `WOODPECKER_SERVER` environment variable
+- Run: `cargo run --bin codegen`
+- Outputs:
+  - `src/schema.rs` - Rust enums/structs with `API_VERSION` and `SETTINGS_HELP` constants
+  - `src/settings-schema.toml` - Structured schema for user documentation
 
 ## Environment Variables
 
@@ -42,14 +35,18 @@ woodpecker-settings --list-settings
 
 ```
 src/
-  main.rs         # CLI entry point
-  api.rs          # HTTP client and API types
-  config.rs       # TOML config types and parsing
-  crypto.rs       # Age encryption/decryption
-  error.rs        # Error types
-  git.rs          # Git remote URL parsing
-  init.rs         # init subcommand implementation
-  plan.rs         # Diff calculation and display
-  schema.rs       # Auto-generated API types
-  secrets_edit.rs # secrets edit subcommand
+  bin/
+    woodpecker-settings.rs  # CLI entry point
+    codegen.rs              # Type generator from Swagger API
+  lib.rs                    # Library exports
+  api.rs                    # HTTP client and API types
+  config.rs                 # TOML config types and parsing
+  crypto.rs                 # Age encryption/decryption
+  git.rs                    # Git remote URL parsing
+  init.rs                   # init subcommand implementation
+  plan.rs                   # Diff calculation and display
+  schema.rs                 # Auto-generated API types (from codegen)
+  secrets_edit.rs           # secrets edit subcommand
+  settings-schema.toml      # Auto-generated settings schema (from codegen)
+  validation.rs             # Config validation
 ```

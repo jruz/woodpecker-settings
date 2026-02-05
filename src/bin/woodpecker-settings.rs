@@ -1,18 +1,9 @@
-mod api;
-mod config;
-mod crypto;
-mod git;
-mod init;
-mod plan;
-mod schema;
-mod secrets_edit;
-mod validation;
-
 use std::path::Path;
 
 use color_eyre::Result;
 use color_eyre::eyre::eyre;
 use colored::Colorize as _;
+use woodpecker_settings::{api, config, crypto, init, plan, schema, secrets_edit, validation};
 
 const CONFIG_FILE: &str = "woodpecker-settings.toml";
 
@@ -25,8 +16,8 @@ Setup:
   3. Run 'plan' to preview or 'apply' to sync secrets to Woodpecker
 
 Examples:
-  secrets set MY_TOKEN "ghp_xxxx"    Add or update a secret
-  secrets edit                       Edit all secrets in $EDITOR
+  secrets set MY_TOKEN    Add or update a secret (prompts for value)
+  secrets edit            Edit all secrets in $EDITOR
 
 Environment variables:
   SOPS_AGE_KEY       Age secret key (takes precedence over key file)
@@ -85,9 +76,6 @@ enum SecretsAction {
     Set {
         #[arg(help = "Secret name")]
         name: String,
-
-        #[arg(help = "Secret value (will be encrypted)")]
-        value: String,
     },
 }
 
@@ -118,10 +106,7 @@ fn main() -> Result<()> {
 
     if cli.list_settings {
         println!("{}", schema::SETTINGS_HELP);
-        return Ok(());
-    }
-
-    if cli.check_version {
+    } else if cli.check_version {
         let embedded_version = schema::API_VERSION;
         let server_version = api::get_server_version()?;
 
@@ -132,72 +117,69 @@ fn main() -> Result<()> {
             println!();
             println!("Run `just codegen` to update");
         }
-        return Ok(());
-    }
-
-    if cli.show_age_pubkey {
+    } else if cli.show_age_pubkey {
         let identity = crypto::load_identity()?;
         println!("{}", crypto::get_public_key(&identity));
-        return Ok(());
-    }
+    } else {
+        let config_path = Path::new(CONFIG_FILE);
 
-    let config_path = Path::new(CONFIG_FILE);
-
-    match cli.command {
-        Some(Command::Init) => {
-            println!("Initializing {CONFIG_FILE}...");
-            let result = run_init(config_path)?;
-            println!("Created {CONFIG_FILE} for {}", result.repo_name);
-        }
-        Some(Command::Plan) => {
-            let output = run_plan(config_path)?;
-            println!("Fetching repository: {}", output.repo_name);
-            for line in &output.lines {
-                println!("{line}");
+        match cli.command {
+            Some(Command::Init) => {
+                println!("Initializing {CONFIG_FILE}...");
+                let result = run_init(config_path)?;
+                println!("Created {CONFIG_FILE} for {}", result.repo_name);
             }
-            println!();
-            if output.has_changes {
-                println!("{}", "Run 'apply' to apply these changes".yellow());
-            } else {
-                println!(
-                    "{}",
-                    "No changes needed. Configuration is up to date.".green()
-                );
+            Some(Command::Plan) => {
+                let output = run_plan(config_path)?;
+                println!("Fetching repository: {}", output.repo_name);
+                for line in &output.lines {
+                    println!("{line}");
+                }
+                println!();
+                if output.has_changes {
+                    println!("{}", "Run 'apply' to apply these changes".yellow());
+                } else {
+                    println!(
+                        "{}",
+                        "No changes needed. Configuration is up to date.".green()
+                    );
+                }
             }
-        }
-        Some(Command::Apply) => {
-            let output = run_apply(config_path)?;
-            println!("Fetching repository: {}", output.repo_name);
-            for line in &output.lines {
-                println!("{line}");
+            Some(Command::Apply) => {
+                let output = run_apply(config_path)?;
+                println!("Fetching repository: {}", output.repo_name);
+                for line in &output.lines {
+                    println!("{line}");
+                }
+                println!();
+                if output.has_changes {
+                    println!("{}", "Applying changes...".cyan().bold());
+                    println!("{}", "Settings applied successfully".green());
+                } else {
+                    println!(
+                        "{}",
+                        "No changes needed. Configuration is up to date.".green()
+                    );
+                }
             }
-            println!();
-            if output.has_changes {
-                println!("{}", "Applying changes...".cyan().bold());
-                println!("{}", "Settings applied successfully".green());
-            } else {
-                println!(
-                    "{}",
-                    "No changes needed. Configuration is up to date.".green()
-                );
+            Some(Command::Secrets { action }) => match action {
+                SecretsAction::Edit => {
+                    let result = secrets_edit::run(config_path)?;
+                    println!(
+                        "{}",
+                        format!("Updated {} secret(s)", result.updated_count).green()
+                    );
+                }
+                SecretsAction::Set { name } => {
+                    let value = rpassword::prompt_password(format!("Enter value for {name}: "))?;
+                    let result = secrets_edit::set(config_path, &name, &value)?;
+                    let verb = if result.created { "Created" } else { "Updated" };
+                    println!("{}", format!("{verb} secret '{}'", result.name).green());
+                }
+            },
+            None => {
+                println!("No command specified. Use --help for usage information.");
             }
-        }
-        Some(Command::Secrets { action }) => match action {
-            SecretsAction::Edit => {
-                let result = secrets_edit::run(config_path)?;
-                println!(
-                    "{}",
-                    format!("Updated {} secret(s)", result.updated_count).green()
-                );
-            }
-            SecretsAction::Set { name, value } => {
-                let result = secrets_edit::set(config_path, &name, &value)?;
-                let verb = if result.created { "Created" } else { "Updated" };
-                println!("{}", format!("{verb} secret '{}'", result.name).green());
-            }
-        },
-        None => {
-            println!("No command specified. Use --help for usage information.");
         }
     }
 
@@ -296,10 +278,7 @@ fn apply_secrets(
                     };
 
                     let patch = schema::SecretPatch {
-                        events: secret_config
-                            .events
-                            .as_ref()
-                            .map(|events| events.iter().map(config_event_to_schema).collect()),
+                        events: secret_config.events.clone(),
                         images: secret_config.images.clone(),
                         name: Some(name.clone()),
                         note: None,
@@ -320,18 +299,4 @@ fn apply_secrets(
     }
 
     Ok(())
-}
-
-fn config_event_to_schema(event: &config::WebhookEvent) -> schema::WebhookEvent {
-    match event {
-        config::WebhookEvent::Cron => schema::WebhookEvent::Cron,
-        config::WebhookEvent::Deployment => schema::WebhookEvent::Deploy,
-        config::WebhookEvent::Manual => schema::WebhookEvent::Manual,
-        config::WebhookEvent::PullRequest => schema::WebhookEvent::Pull,
-        config::WebhookEvent::PullRequestClosed => schema::WebhookEvent::PullClosed,
-        config::WebhookEvent::PullRequestMetadata => schema::WebhookEvent::PullMetadata,
-        config::WebhookEvent::Push => schema::WebhookEvent::Push,
-        config::WebhookEvent::Release => schema::WebhookEvent::Release,
-        config::WebhookEvent::Tag => schema::WebhookEvent::Tag,
-    }
 }

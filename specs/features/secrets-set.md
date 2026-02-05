@@ -1,0 +1,9 @@
+# Set secret
+
+```
+woodpecker-settings secrets set <NAME>
+```
+
+Adds or updates a single secret.
+Prompts for the value (not echoed to terminal).
+The value is encrypted with age and saved to `woodpecker-settings.toml`.
