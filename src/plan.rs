@@ -24,112 +24,241 @@ pub struct SecretsPlanResult {
 #[must_use]
 pub fn plan_settings(desired: &Settings, current: &Settings) -> PlanResult {
     let mut has_changes = false;
+    let mut managed = Vec::new();
+    let mut server_only = Vec::new();
+
+    collect_bool(
+        &mut managed,
+        &mut server_only,
+        &mut has_changes,
+        "allow_deploy",
+        current.allow_deploy,
+        desired.allow_deploy,
+    );
+    collect_bool(
+        &mut managed,
+        &mut server_only,
+        &mut has_changes,
+        "allow_pr",
+        current.allow_pr,
+        desired.allow_pr,
+    );
+    collect_vec_string(
+        &mut managed,
+        &mut server_only,
+        &mut has_changes,
+        "approval_allowed_users",
+        current.approval_allowed_users.as_ref(),
+        desired.approval_allowed_users.as_ref(),
+    );
+    collect_vec_events(
+        &mut managed,
+        &mut server_only,
+        &mut has_changes,
+        "cancel_previous_pipeline_events",
+        current.cancel_previous_pipeline_events.as_ref(),
+        desired.cancel_previous_pipeline_events.as_ref(),
+    );
+    collect_string(
+        &mut managed,
+        &mut server_only,
+        &mut has_changes,
+        "config_extension_endpoint",
+        current.config_extension_endpoint.as_deref(),
+        desired.config_extension_endpoint.as_deref(),
+    );
+    collect_string(
+        &mut managed,
+        &mut server_only,
+        &mut has_changes,
+        "config_file",
+        current.config_file.as_deref(),
+        desired.config_file.as_deref(),
+    );
+    collect_vec_string(
+        &mut managed,
+        &mut server_only,
+        &mut has_changes,
+        "netrc_trusted",
+        current.netrc_trusted.as_ref(),
+        desired.netrc_trusted.as_ref(),
+    );
+    collect_string(
+        &mut managed,
+        &mut server_only,
+        &mut has_changes,
+        "require_approval",
+        current.require_approval.as_deref(),
+        desired.require_approval.as_deref(),
+    );
+    collect_i64(
+        &mut managed,
+        &mut server_only,
+        &mut has_changes,
+        "timeout",
+        current.timeout,
+        desired.timeout,
+    );
+    collect_trusted(
+        &mut managed,
+        &mut server_only,
+        &mut has_changes,
+        "trusted",
+        current.trusted.as_ref(),
+        desired.trusted.as_ref(),
+    );
+    collect_string(
+        &mut managed,
+        &mut server_only,
+        &mut has_changes,
+        "visibility",
+        current.visibility.as_deref(),
+        desired.visibility.as_deref(),
+    );
+
     let mut lines = vec![String::new(), "Repository Settings:".cyan().to_string()];
+    lines.extend(managed);
 
-    if let Some(desired_val) = desired.allow_deploy {
-        let current_val = current.allow_deploy;
-        let line = format_diff_bool("allow_deploy", current_val, Some(desired_val));
-        if current_val != Some(desired_val) {
-            has_changes = true;
-        }
-        lines.push(line);
-    }
-
-    if let Some(desired_val) = desired.allow_pr {
-        let current_val = current.allow_pr;
-        let line = format_diff_bool("allow_pr", current_val, Some(desired_val));
-        if current_val != Some(desired_val) {
-            has_changes = true;
-        }
-        lines.push(line);
-    }
-
-    if let Some(desired_val) = &desired.approval_allowed_users {
-        let current_val = current.approval_allowed_users.as_ref();
-        let line = format_diff_vec_string("approval_allowed_users", current_val, Some(desired_val));
-        if current_val != Some(desired_val) {
-            has_changes = true;
-        }
-        lines.push(line);
-    }
-
-    if let Some(desired_val) = &desired.cancel_previous_pipeline_events {
-        let current_val = current.cancel_previous_pipeline_events.as_ref();
-        let line = format_diff_vec_events(
-            "cancel_previous_pipeline_events",
-            current_val,
-            Some(desired_val),
-        );
-        if current_val != Some(desired_val) {
-            has_changes = true;
-        }
-        lines.push(line);
-    }
-
-    if let Some(desired_val) = &desired.config_extension_endpoint {
-        let current_val = current.config_extension_endpoint.as_deref();
-        let line = format_diff_string("config_extension_endpoint", current_val, Some(desired_val));
-        if current_val != Some(desired_val.as_str()) {
-            has_changes = true;
-        }
-        lines.push(line);
-    }
-
-    if let Some(desired_val) = &desired.config_file {
-        let current_val = current.config_file.as_deref();
-        let line = format_diff_string("config_file", current_val, Some(desired_val));
-        if current_val != Some(desired_val.as_str()) {
-            has_changes = true;
-        }
-        lines.push(line);
-    }
-
-    if let Some(desired_val) = &desired.netrc_trusted {
-        let current_val = current.netrc_trusted.as_ref();
-        let line = format_diff_vec_string("netrc_trusted", current_val, Some(desired_val));
-        if current_val != Some(desired_val) {
-            has_changes = true;
-        }
-        lines.push(line);
-    }
-
-    if let Some(desired_val) = &desired.require_approval {
-        let current_val = current.require_approval.as_deref();
-        let line = format_diff_string("require_approval", current_val, Some(desired_val));
-        if current_val != Some(desired_val.as_str()) {
-            has_changes = true;
-        }
-        lines.push(line);
-    }
-
-    if let Some(desired_val) = desired.timeout {
-        let current_val = current.timeout;
-        let line = format_diff_i64("timeout", current_val, Some(desired_val));
-        if current_val != Some(desired_val) {
-            has_changes = true;
-        }
-        lines.push(line);
-    }
-
-    if let Some(desired_val) = &desired.trusted {
-        let current_val = current.trusted.as_ref();
-        let trusted_lines = format_diff_trusted("trusted", current_val, Some(desired_val));
-        if current_val != Some(desired_val) {
-            has_changes = true;
-        }
-        lines.extend(trusted_lines);
-    }
-
-    if let Some(desired_val) = &desired.visibility {
-        let current_val = current.visibility.as_deref();
-        let line = format_diff_string("visibility", current_val, Some(desired_val));
-        if current_val != Some(desired_val.as_str()) {
-            has_changes = true;
-        }
-        lines.push(line);
+    if !server_only.is_empty() {
+        lines.push(String::new());
+        lines.push("Server-only (not in config):".dimmed().to_string());
+        lines.extend(server_only);
     }
 
     PlanResult { has_changes, lines }
+}
+
+fn collect_bool(
+    managed: &mut Vec<String>,
+    server_only: &mut Vec<String>,
+    has_changes: &mut bool,
+    key: &str,
+    current: Option<bool>,
+    desired: Option<bool>,
+) {
+    match (current, desired) {
+        (_, Some(_)) => {
+            managed.push(format_diff_bool(key, current, desired));
+            if current != desired {
+                *has_changes = true;
+            }
+        }
+        (Some(cur), None) => {
+            server_only.push(format!("    {key}: {cur}").dimmed().to_string());
+        }
+        (None, None) => {}
+    }
+}
+
+fn collect_string(
+    managed: &mut Vec<String>,
+    server_only: &mut Vec<String>,
+    has_changes: &mut bool,
+    key: &str,
+    current: Option<&str>,
+    desired: Option<&str>,
+) {
+    match (current, desired) {
+        (_, Some(_)) => {
+            managed.push(format_diff_string(key, current, desired));
+            if current != desired {
+                *has_changes = true;
+            }
+        }
+        (Some(cur), None) => {
+            server_only.push(format!("    {key}: {cur}").dimmed().to_string());
+        }
+        (None, None) => {}
+    }
+}
+
+fn collect_i64(
+    managed: &mut Vec<String>,
+    server_only: &mut Vec<String>,
+    has_changes: &mut bool,
+    key: &str,
+    current: Option<i64>,
+    desired: Option<i64>,
+) {
+    match (current, desired) {
+        (_, Some(_)) => {
+            managed.push(format_diff_i64(key, current, desired));
+            if current != desired {
+                *has_changes = true;
+            }
+        }
+        (Some(cur), None) => {
+            server_only.push(format!("    {key}: {cur}").dimmed().to_string());
+        }
+        (None, None) => {}
+    }
+}
+
+fn collect_vec_string(
+    managed: &mut Vec<String>,
+    server_only: &mut Vec<String>,
+    has_changes: &mut bool,
+    key: &str,
+    current: Option<&Vec<String>>,
+    desired: Option<&Vec<String>>,
+) {
+    match (current, desired) {
+        (_, Some(_)) => {
+            managed.push(format_diff_vec_string(key, current, desired));
+            if current != desired {
+                *has_changes = true;
+            }
+        }
+        (Some(cur), None) => {
+            server_only.push(format!("    {key}: {cur:?}").dimmed().to_string());
+        }
+        (None, None) => {}
+    }
+}
+
+fn collect_vec_events(
+    managed: &mut Vec<String>,
+    server_only: &mut Vec<String>,
+    has_changes: &mut bool,
+    key: &str,
+    current: Option<&Vec<WebhookEvent>>,
+    desired: Option<&Vec<WebhookEvent>>,
+) {
+    match (current, desired) {
+        (_, Some(_)) => {
+            managed.push(format_diff_vec_events(key, current, desired));
+            if current != desired {
+                *has_changes = true;
+            }
+        }
+        (Some(cur), None) => {
+            let strs: Vec<&str> = cur.iter().map(event_to_str).collect();
+            server_only.push(format!("    {key}: {strs:?}").dimmed().to_string());
+        }
+        (None, None) => {}
+    }
+}
+
+fn collect_trusted(
+    managed: &mut Vec<String>,
+    server_only: &mut Vec<String>,
+    has_changes: &mut bool,
+    key: &str,
+    current: Option<&ModelTrustedConfigurationPatch>,
+    desired: Option<&ModelTrustedConfigurationPatch>,
+) {
+    match (current, desired) {
+        (_, Some(_)) => {
+            managed.extend(format_diff_trusted(key, current, desired));
+            if current != desired {
+                *has_changes = true;
+            }
+        }
+        (Some(cur), None) => {
+            server_only.extend(format_trusted_server_only(key, cur));
+        }
+        (None, None) => {}
+    }
 }
 
 fn format_diff_bool(key: &str, current: Option<bool>, desired: Option<bool>) -> String {
@@ -265,6 +394,21 @@ fn format_diff_trusted(
         (Some(cur), Some(des)) => format_trusted_changed(key, cur, des),
         _ => vec![format!("    {key}: (none)")],
     }
+}
+
+fn format_trusted_server_only(key: &str, cur: &ModelTrustedConfigurationPatch) -> Vec<String> {
+    vec![
+        format!("    {key}:").dimmed().to_string(),
+        format!("        network: {}", cur.network.unwrap_or(false))
+            .dimmed()
+            .to_string(),
+        format!("        security: {}", cur.security.unwrap_or(false))
+            .dimmed()
+            .to_string(),
+        format!("        volumes: {}", cur.volumes.unwrap_or(false))
+            .dimmed()
+            .to_string(),
+    ]
 }
 
 fn format_trusted_unchanged(key: &str, cur: &ModelTrustedConfigurationPatch) -> Vec<String> {
@@ -469,7 +613,28 @@ pub fn plan_secrets(
         }
     }
 
-    if desired.is_empty() {
+    let mut unmanaged: Vec<_> = current_by_name
+        .keys()
+        .filter(|name| !desired.contains_key(**name))
+        .collect();
+    unmanaged.sort();
+
+    if !unmanaged.is_empty() {
+        lines.push(String::new());
+        lines.push("Server-only (not in config):".dimmed().to_string());
+        for name in unmanaged {
+            if let Some(secret) = current_by_name.get(name) {
+                let events = schema_events_to_strings(secret.events.as_ref());
+                lines.push(
+                    format!("    {name}: *** (events: {events:?})")
+                        .dimmed()
+                        .to_string(),
+                );
+            }
+        }
+    }
+
+    if desired.is_empty() && current.is_empty() {
         lines.push("    (no secrets configured)".dimmed().to_string());
     }
 
