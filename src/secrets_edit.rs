@@ -24,21 +24,6 @@ pub struct SetResult {
     pub name: String,
 }
 
-pub fn set_from_file(config_path: &Path, name: &str, file_path: &Path) -> Result<SetResult> {
-    let value = std::fs::read_to_string(file_path)
-        .wrap_err_with(|| format!("Failed to read file {}", file_path.display()))?;
-    set(config_path, name, &value)
-}
-
-pub fn set_from_stdin(config_path: &Path, name: &str) -> Result<SetResult> {
-    use std::io::Read as _;
-    let mut value = String::new();
-    std::io::stdin()
-        .read_to_string(&mut value)
-        .wrap_err("Failed to read from stdin")?;
-    set(config_path, name, &value)
-}
-
 pub fn set(config_path: &Path, name: &str, value: &str) -> Result<SetResult> {
     let identity = crypto::load_identity()?;
     let cfg = config::load_config(config_path)?;

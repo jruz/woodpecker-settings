@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use color_eyre::Result;
 use color_eyre::eyre::eyre;
@@ -17,8 +17,6 @@ Setup:
 
 Examples:
   secrets set MY_TOKEN                    Prompts for value
-  secrets set SSH_KEY --from-file key.pem Read value from file
-  cat key.pem | secrets set SSH_KEY       Read value from stdin
   secrets edit                            Edit all secrets in $EDITOR
 
 Environment variables:
@@ -78,9 +76,6 @@ enum SecretsAction {
     Set {
         #[arg(help = "Secret name")]
         name: String,
-
-        #[arg(long = "from-file", help = "Read value from a file")]
-        from_file: Option<PathBuf>,
     },
 }
 
@@ -175,16 +170,9 @@ fn main() -> Result<()> {
                         format!("Updated {} secret(s)", result.updated_count).green()
                     );
                 }
-                SecretsAction::Set { name, from_file } => {
-                    let result = if let Some(path) = from_file {
-                        secrets_edit::set_from_file(config_path, &name, &path)?
-                    } else if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
-                        secrets_edit::set_from_stdin(config_path, &name)?
-                    } else {
-                        let value =
-                            rpassword::prompt_password(format!("Enter value for {name}: "))?;
-                        secrets_edit::set(config_path, &name, &value)?
-                    };
+                SecretsAction::Set { name } => {
+                    let value = rpassword::prompt_password(format!("Enter value for {name}: "))?;
+                    let result = secrets_edit::set(config_path, &name, &value)?;
                     let verb = if result.created { "Created" } else { "Updated" };
                     println!("{}", format!("{verb} secret '{}'", result.name).green());
                 }
