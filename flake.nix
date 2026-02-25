@@ -23,6 +23,7 @@
           cargo-watch
           fd
           just
+          nushell
           openssl
           pkg-config
           ripgrep
