@@ -37,7 +37,7 @@ def upload [file: path, release_id: int]: nothing -> nothing {
 def main [tag: string] {
     print $"Creating release ($tag)..."
     let release_id = (get-or-create-release $tag)
-    print $"(ansi green)OK: Release ($tag) ready (id: ($release_id))(ansi reset)"
+    print $"(ansi green)OK: Release ($tag) ready, id=($release_id)(ansi reset)"
 
     for file in (glob woodpecker-settings-*) {
         print $"Uploading ($file)..."
