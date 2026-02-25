@@ -132,6 +132,10 @@ fn main() -> Result<()> {
                 println!("Initializing {CONFIG_FILE}...");
                 let result = run_init(config_path)?;
                 println!("Created {CONFIG_FILE} for {}", result.repo_name);
+                println!(
+                    "{}",
+                    "Note: secrets cannot be pulled from the server. Use 'secrets set' or 'secrets edit' to add them.".yellow()
+                );
             }
             Some(Command::Plan) => {
                 let output = run_plan(config_path)?;
