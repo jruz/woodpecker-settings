@@ -29,5 +29,5 @@ settings:
   trusted:
     network: false
     security: false
-    volumes: false
+    volumes: true
   visibility: public
