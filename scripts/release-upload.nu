@@ -1,27 +1,28 @@
 #!/usr/bin/env nu
 
-def create-release [tag: string]: nothing -> nothing {
+def get-or-create-release [tag: string]: nothing -> int {
     let headers = [Authorization $"token ($env.CODEBERG_TOKEN)"]
     let repo = $env.CI_REPO
     let check_url = $"https://codeberg.org/api/v1/repos/($repo)/releases/tags/($tag)"
-    let exists = try { http get --headers $headers $check_url; true } catch { false }
-    if $exists {
-        print $"Release ($tag) already exists, skipping creation"
-        return
+    let release = try { http get --headers $headers $check_url } catch { null }
+    if $release != null {
+        print $"Release ($tag) already exists"
+        return ($release.id)
     }
     let url = $"https://codeberg.org/api/v1/repos/($repo)/releases"
     let body = { tag_name: $tag, name: $tag }
-    (http post
+    let created = (http post
         --headers $headers
         --content-type application/json
         $url
         $body)
+    $created.id
 }
 
-def upload [file: path, tag: string]: nothing -> nothing {
+def upload [file: path, release_id: int]: nothing -> nothing {
     let repo = $env.CI_REPO
     let name = ($file | path basename)
-    let url = $"https://codeberg.org/api/v1/repos/($repo)/releases/tags/($tag)/assets?name=($name)"
+    let url = $"https://codeberg.org/api/v1/repos/($repo)/releases/($release_id)/assets?name=($name)"
     (^curl
         --fail
         --silent
@@ -35,12 +36,12 @@ def upload [file: path, tag: string]: nothing -> nothing {
 
 def main [tag: string] {
     print $"Creating release ($tag)..."
-    create-release $tag
-    print $"(ansi green)OK: Release ($tag) ready(ansi reset)"
+    let release_id = (get-or-create-release $tag)
+    print $"(ansi green)OK: Release ($tag) ready (id: ($release_id))(ansi reset)"
 
     for file in (glob woodpecker-settings-*) {
         print $"Uploading ($file)..."
-        upload $file $tag
+        upload $file $release_id
         print $"(ansi green)OK: Uploaded ($file)(ansi reset)"
     }
     print $"(ansi green)OK: Release upload complete(ansi reset)"
