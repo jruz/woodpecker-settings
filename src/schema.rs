@@ -22,7 +22,7 @@ pub const WEBHOOK_EVENT_NAMES: &[&str] = &[
     "tag",
 ];
 
-pub const SETTINGS_HELP: &str = include_str!("settings-schema.toml");
+pub const SETTINGS_HELP: &str = include_str!("settings-schema.yaml");
 
 #[derive(Debug, Clone, PartialEq, Eq, AsRefStr, Deserialize, Serialize)]
 pub enum LogEntryType {

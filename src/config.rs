@@ -5,7 +5,7 @@ use color_eyre::eyre::{Result, WrapErr as _, eyre};
 
 use crate::schema::{RepoPatch, WebhookEvent};
 
-const SETTINGS_SCHEMA: &str = include_str!("settings-schema.toml");
+const SETTINGS_SCHEMA: &str = include_str!("settings-schema.yaml");
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 pub struct Config {
@@ -44,41 +44,44 @@ pub struct SchemaField {
 pub type Schema = HashMap<String, HashMap<String, SchemaField>>;
 
 pub fn load_schema() -> Result<Schema> {
-    toml::from_str(SETTINGS_SCHEMA).wrap_err("embedded schema is invalid TOML")
+    serde_yml::from_str(SETTINGS_SCHEMA).wrap_err("embedded schema is invalid YAML")
 }
 
-fn expected_toml_type(schema_type: &str) -> &'static str {
+fn expected_yaml_type(schema_type: &str) -> &'static str {
     match schema_type {
         "bool" => "boolean",
-        "i64" => "integer",
+        "i64" => "number",
         "String" => "string",
-        other if other.starts_with("Vec<") => "array",
-        _ => "table",
+        other if other.starts_with("Vec<") => "sequence",
+        _ => "mapping",
     }
 }
 
-fn actual_toml_type(value: &toml::Value) -> &'static str {
+fn actual_yaml_type(value: &serde_yml::Value) -> &'static str {
     match value {
-        toml::Value::Boolean(_) => "boolean",
-        toml::Value::Integer(_) => "integer",
-        toml::Value::Float(_) => "float",
-        toml::Value::String(_) => "string",
-        toml::Value::Array(_) => "array",
-        toml::Value::Table(_) => "table",
-        toml::Value::Datetime(_) => "datetime",
+        serde_yml::Value::Null => "null",
+        serde_yml::Value::Bool(_) => "boolean",
+        serde_yml::Value::Number(_) => "number",
+        serde_yml::Value::String(_) => "string",
+        serde_yml::Value::Sequence(_) => "sequence",
+        serde_yml::Value::Mapping(_) => "mapping",
+        serde_yml::Value::Tagged(_) => "tagged",
     }
 }
 
-pub fn validate_settings(settings: &toml::Value, schema: &Schema) -> Result<()> {
-    let settings_table = settings
-        .as_table()
-        .ok_or_else(|| eyre!("[settings] must be a table"))?;
+pub fn validate_settings(settings: &serde_yml::Value, schema: &Schema) -> Result<()> {
+    let settings_mapping = settings
+        .as_mapping()
+        .ok_or_else(|| eyre!("'settings' must be a mapping"))?;
 
     let repo_schema = schema
         .get("Repo")
         .ok_or_else(|| eyre!("schema missing Repo type"))?;
 
-    for (field_name, field_value) in settings_table {
+    for (key, field_value) in settings_mapping {
+        let field_name = key
+            .as_str()
+            .ok_or_else(|| eyre!("settings key must be a string"))?;
         if let Some(field_schema) = repo_schema.get(field_name) {
             validate_field(field_name, field_value, field_schema, schema)?;
         }
@@ -89,12 +92,12 @@ pub fn validate_settings(settings: &toml::Value, schema: &Schema) -> Result<()> 
 
 fn validate_field(
     field_name: &str,
-    value: &toml::Value,
+    value: &serde_yml::Value,
     field_schema: &SchemaField,
     schema: &Schema,
 ) -> Result<()> {
-    let expected = expected_toml_type(&field_schema.field_type);
-    let actual = actual_toml_type(value);
+    let expected = expected_yaml_type(&field_schema.field_type);
+    let actual = actual_yaml_type(value);
 
     if expected != actual {
         return Err(build_type_error(
@@ -106,22 +109,22 @@ fn validate_field(
         ));
     }
 
-    if expected == "table" {
-        validate_nested_table(field_name, value, &field_schema.field_type, schema)?;
+    if expected == "mapping" {
+        validate_nested_mapping(field_name, value, &field_schema.field_type, schema)?;
     }
 
     Ok(())
 }
 
-fn validate_nested_table(
+fn validate_nested_mapping(
     field_name: &str,
-    value: &toml::Value,
+    value: &serde_yml::Value,
     type_name: &str,
     schema: &Schema,
 ) -> Result<()> {
-    let table = value
-        .as_table()
-        .ok_or_else(|| eyre!("'{field_name}' must be a table"))?;
+    let mapping = value
+        .as_mapping()
+        .ok_or_else(|| eyre!("'{field_name}' must be a mapping"))?;
 
     let Some(type_schema) = schema.get(type_name) else {
         return Err(eyre!(
@@ -129,7 +132,10 @@ fn validate_nested_table(
         ));
     };
 
-    for (nested_field, nested_value) in table {
+    for (key, nested_value) in mapping {
+        let nested_field = key
+            .as_str()
+            .ok_or_else(|| eyre!("key in '{field_name}' must be a string"))?;
         if let Some(nested_schema) = type_schema.get(nested_field) {
             validate_field(
                 &format!("{field_name}.{nested_field}"),
@@ -162,7 +168,7 @@ fn build_example_format(
     type_name: &str,
     schema: &Schema,
 ) -> String {
-    if expected != "table" {
+    if expected != "mapping" {
         return String::new();
     }
 
@@ -180,21 +186,21 @@ fn build_example_format(
                 .default
                 .as_deref()
                 .map_or("<value>", |val| val);
-            format!("  {nested_field} = {value}")
+            format!("    {nested_field}: {value}")
         })
         .collect();
 
     format!(
-        "\n\nExpected format:\n  [settings.{field_name}]\n{}",
+        "\n\nExpected format:\n  settings:\n    {field_name}:\n{}",
         field_lines.join("\n")
     )
 }
 
-pub fn load_config_raw(path: &Path) -> Result<toml::Value> {
+pub fn load_config_raw(path: &Path) -> Result<serde_yml::Value> {
     let content = std::fs::read_to_string(path)
         .wrap_err_with(|| format!("failed to read config file {}", path.display()))?;
 
-    let value: toml::Value = toml::from_str(&content)
+    let value: serde_yml::Value = serde_yml::from_str(&content)
         .wrap_err_with(|| format!("failed to parse config file {}", path.display()))?;
 
     Ok(value)
@@ -204,7 +210,7 @@ pub fn load_config(path: &Path) -> Result<Config> {
     let content = std::fs::read_to_string(path)
         .wrap_err_with(|| format!("failed to read config file {}", path.display()))?;
 
-    let raw: toml::Value = toml::from_str(&content)
+    let raw: serde_yml::Value = serde_yml::from_str(&content)
         .wrap_err_with(|| format!("failed to parse config file {}", path.display()))?;
 
     if let Some(settings) = raw.get("settings") {
@@ -212,7 +218,7 @@ pub fn load_config(path: &Path) -> Result<Config> {
         validate_settings(settings, &schema)?;
     }
 
-    let config: Config = toml::from_str(&content)
+    let config: Config = serde_yml::from_str(&content)
         .wrap_err_with(|| format!("failed to parse config file {}", path.display()))?;
 
     Ok(config)

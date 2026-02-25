@@ -1,0 +1,27 @@
+repo:
+  name: jruz/woodpecker-settings
+secrets:
+  CODEBERG_TOKEN:
+    events:
+    - tag
+    - push
+    images: null
+    value: |
+      -----BEGIN AGE ENCRYPTED FILE-----
+      YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBLeXMxblB1azVqcWZOb3o0
+      RXZrV3d4UWR4N2JNMjMrZjJxeHprd05HQnk4CmRuVlkweHIxakQ1bzFFcFN4V25B
+      cklkU3RBWU9RYUJQS09CdWJySDhxUzAKLT4gWyp7MytPYDotZ3JlYXNlCmlLUWFo
+      VTdOMkdEN3dSRWkzb0pqSHRWUHpCbExRQ0w2WThFSWtSZi9rQUpKcVpPMENkNTJ3
+      SEo3TllPdWI4aDYKV01TSUpPdlprK1p1c0FReDdDQThKVXMwQW9hZFdRcGM5Vit1
+      bUlxR1Boa3BHZFpkZUppS083OAotLS0gcExBOWp5L013Nk1LZHBIQjdiMUJycjhD
+      NEpFSlkrcGZqVjBoMDZMcUJacwqLwjBjeZHGnTDhU9HsqVlF/8eSIRMqUM7wvh6V
+      DHjz/47nWsRXZpFrbXyAdF4lzgCV45B/tXkvvBCqN2+0iMDUi4i/LwYAt7s=
+      -----END AGE ENCRYPTED FILE-----
+settings:
+  require_approval: forks
+  timeout: 60
+  trusted:
+    network: false
+    security: false
+    volumes: false
+  visibility: public

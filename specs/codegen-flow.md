@@ -12,7 +12,7 @@ flowchart TD
     G["Generate Rust types<br><code>codegen::generate_rust_code</code>"]
     H["Generate settings schema<br><code>codegen::generate_settings_help</code>"]
     I["Write src/schema.rs<br><code>codegen::write_file</code>"]
-    J["Write src/settings-schema.toml<br><code>codegen::write_settings_schema_file</code>"]
+    J["Write src/settings-schema.yaml<br><code>codegen::write_settings_schema_file</code>"]
     K["Print summary<br><code>codegen::main</code>"]
     L["Done"]
 

@@ -5,7 +5,7 @@ woodpecker-settings secrets edit
 ```
 
 Opens `$EDITOR` with decrypted secrets in a temporary file.
-On save, encrypts values with age and updates `woodpecker-settings.toml`.
+On save, encrypts values with age and updates `woodpecker-settings.yaml`.
 
 The editor format uses YAML syntax:
 

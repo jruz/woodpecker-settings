@@ -1,7 +1,7 @@
 # Woodpecker Settings
 
 - CLI tool that applies declarative repository settings to Woodpecker CI
-- Config file: `woodpecker-settings.toml`
+- Config file: `woodpecker-settings.yaml`
 
 ## Documentation
 
@@ -12,7 +12,7 @@
 ### woodpecker-settings
 
 - Main CLI tool
-- Reads `woodpecker-settings.toml` and syncs settings to Woodpecker CI
+- Reads `woodpecker-settings.yaml` and syncs settings to Woodpecker CI
 - Run: `cargo run --bin woodpecker-settings`
 
 ### codegen
@@ -22,7 +22,7 @@
 - Run: `cargo run --bin codegen`
 - Outputs:
   - `src/schema.rs` - Rust enums/structs with `API_VERSION` and `SETTINGS_HELP` constants
-  - `src/settings-schema.toml` - Structured schema for user documentation
+  - `src/settings-schema.yaml` - Structured schema for user documentation
 
 ## Environment Variables
 
@@ -40,13 +40,13 @@ src/
     codegen.rs              # Type generator from Swagger API
   lib.rs                    # Library exports
   api.rs                    # HTTP client and API types
-  config.rs                 # TOML config types and parsing
+  config.rs                 # YAML config types and parsing
   crypto.rs                 # Age encryption/decryption
   git.rs                    # Git remote URL parsing
   init.rs                   # init subcommand implementation
   plan.rs                   # Diff calculation and display
   schema.rs                 # Auto-generated API types (from codegen)
   secrets_edit.rs           # secrets edit subcommand
-  settings-schema.toml      # Auto-generated settings schema (from codegen)
+  settings-schema.yaml      # Auto-generated settings schema (from codegen)
   validation.rs             # Config validation
 ```

@@ -447,13 +447,12 @@ fn get_default_value(parsed_type: &ParsedType) -> Option<String> {
     }
 }
 
-fn write_enum_values(help: &mut String, parsed_enum: &ParsedEnum) -> Result<()> {
-    writeln!(help, "values = [").map_err(|err| eyre!("Failed to write values: {err}"))?;
+fn write_enum_values(help: &mut String, parsed_enum: &ParsedEnum, indent: &str) -> Result<()> {
+    writeln!(help, "{indent}values:").map_err(|err| eyre!("Failed to write values: {err}"))?;
     for variant in &parsed_enum.variants {
-        writeln!(help, "  \"{}\",", variant.serde_name)
+        writeln!(help, "{indent}  - {}", variant.serde_name)
             .map_err(|err| eyre!("Failed to write variant: {err}"))?;
     }
-    write!(help, "]").map_err(|err| eyre!("Failed to write values end: {err}"))?;
     Ok(())
 }
 
@@ -478,26 +477,15 @@ fn write_struct_fields(
             ParsedType::Boolean | ParsedType::Integer | ParsedType::String => None,
         };
 
+        writeln!(help, "  {}:", field.name).map_err(|err| eyre!("Failed to write field: {err}"))?;
+        writeln!(help, "    type: {type_str}")
+            .map_err(|err| eyre!("Failed to write type: {err}"))?;
+        if let Some(default) = default_value {
+            writeln!(help, "    default: \"{default}\"")
+                .map_err(|err| eyre!("Failed to write default: {err}"))?;
+        }
         if let Some(parsed_enum) = enum_ref {
-            // Field with enum values - use multiline format
-            write!(help, "{} = {{ type = \"{}\"", field.name, type_str)
-                .map_err(|err| eyre!("Failed to write field: {err}"))?;
-            if let Some(default) = default_value {
-                write!(help, ", default = \"{default}\"")
-                    .map_err(|err| eyre!("Failed to write default: {err}"))?;
-            }
-            write!(help, ", ").map_err(|err| eyre!("Failed to write comma: {err}"))?;
-            write_enum_values(help, parsed_enum)?;
-            writeln!(help, " }}").map_err(|err| eyre!("Failed to write field end: {err}"))?;
-        } else {
-            // Regular field - use inline format
-            write!(help, "{} = {{ type = \"{}\"", field.name, type_str)
-                .map_err(|err| eyre!("Failed to write field: {err}"))?;
-            if let Some(default) = default_value {
-                write!(help, ", default = \"{default}\"")
-                    .map_err(|err| eyre!("Failed to write default: {err}"))?;
-            }
-            writeln!(help, " }}").map_err(|err| eyre!("Failed to write field end: {err}"))?;
+            write_enum_values(help, parsed_enum, "    ")?;
         }
     }
     Ok(())
@@ -558,17 +546,16 @@ fn generate_settings_help(
     structs: &[ParsedStruct],
     version: &str,
 ) -> Result<String> {
-    let mut help = String::from("# woodpecker-settings.toml schema\n");
+    let mut help = String::from("# woodpecker-settings.yaml schema\n");
     writeln!(help, "# API version: {version}")
         .map_err(|err| eyre!("Failed to write version: {err}"))?;
     help.push('\n');
 
-    // Only include Patch types and their struct dependencies
     let writable_types = get_writable_types(structs);
 
     for parsed_struct in writable_types {
         let display_name = friendly_type_name(&parsed_struct.name);
-        writeln!(help, "[{display_name}]")
+        writeln!(help, "{display_name}:")
             .map_err(|err| eyre!("Failed to write struct header: {err}"))?;
         write_struct_fields(&mut help, parsed_struct, enums)?;
         help.push('\n');
@@ -606,7 +593,7 @@ fn generate_rust_code(
     }
 
     code.push('\n');
-    code.push_str("pub const SETTINGS_HELP: &str = include_str!(\"settings-schema.toml\");\n");
+    code.push_str("pub const SETTINGS_HELP: &str = include_str!(\"settings-schema.yaml\");\n");
 
     for parsed_enum in enums {
         write_enum(&mut code, parsed_enum)?;
@@ -629,7 +616,7 @@ fn get_schema_rs_path() -> PathBuf {
 }
 
 fn get_settings_schema_path() -> PathBuf {
-    get_src_dir().join("settings-schema.toml")
+    get_src_dir().join("settings-schema.yaml")
 }
 
 fn write_file(content: &str, path: &PathBuf) -> Result<()> {

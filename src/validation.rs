@@ -21,9 +21,11 @@ pub fn validate_config(config: &Config) -> Result<()> {
                 return Err(eyre!(
                     "Secret '{}' is missing required 'events' field.\n\
                      Add events to specify when the secret is available:\n\n\
-                     [secrets.{}]\n\
-                     value = \"...\"\n\
-                     events = [...]\n\n\
+                     secrets:\n\
+                     \x20 {}:\n\
+                     \x20   value: \"...\"\n\
+                     \x20   events:\n\
+                     \x20     - push\n\n\
                      Available events: {}",
                     name,
                     name,
@@ -34,9 +36,11 @@ pub fn validate_config(config: &Config) -> Result<()> {
                 return Err(eyre!(
                     "Secret '{}' has empty 'events' field.\n\
                      At least one event is required:\n\n\
-                     [secrets.{}]\n\
-                     value = \"...\"\n\
-                     events = [...]\n\n\
+                     secrets:\n\
+                     \x20 {}:\n\
+                     \x20   value: \"...\"\n\
+                     \x20   events:\n\
+                     \x20     - push\n\n\
                      Available events: {}",
                     name,
                     name,

@@ -30,8 +30,8 @@ pub fn run(config_path: &Path) -> Result<String> {
         settings,
     };
 
-    let toml = toml::to_string_pretty(&cfg)?;
-    fs::write(config_path, &toml)?;
+    let yaml = serde_yml::to_string(&cfg)?;
+    fs::write(config_path, &yaml)?;
 
     Ok(full_name)
 }

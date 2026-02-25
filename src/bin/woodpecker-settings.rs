@@ -5,10 +5,10 @@ use color_eyre::eyre::eyre;
 use colored::Colorize as _;
 use woodpecker_settings::{api, config, crypto, init, plan, schema, secrets_edit, validation};
 
-const CONFIG_FILE: &str = "woodpecker-settings.toml";
+const CONFIG_FILE: &str = "woodpecker-settings.yaml";
 
 const SECRETS_HELP: &str = r#"
-Secrets are encrypted with age and stored in woodpecker-settings.toml.
+Secrets are encrypted with age and stored in woodpecker-settings.yaml.
 
 Setup:
   1. Create an age key: age-keygen -o ~/.config/sops/age/keys.txt
@@ -25,10 +25,14 @@ Environment variables:
   EDITOR             Editor for 'secrets edit' (default: vi)
 
 Config format:
-  [secrets.MY_SECRET]
-  value = "-----BEGIN AGE ENCRYPTED FILE-----..."
-  events = ["push", "tag"]   # required
-  images = ["alpine"]        # optional
+  secrets:
+    MY_SECRET:
+      value: "-----BEGIN AGE ENCRYPTED FILE-----..."
+      events:                # required
+        - push
+        - tag
+      images:                # optional
+        - alpine
 "#;
 
 #[derive(clap::Parser)]

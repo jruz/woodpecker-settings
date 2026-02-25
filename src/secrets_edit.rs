@@ -45,10 +45,9 @@ pub fn set(config_path: &Path, name: &str, value: &str) -> Result<SetResult> {
         settings: cfg.settings,
     };
 
-    let toml_content =
-        toml::to_string_pretty(&updated_cfg).wrap_err("Failed to serialize config")?;
+    let yaml_content = serde_yml::to_string(&updated_cfg).wrap_err("Failed to serialize config")?;
 
-    std::fs::write(config_path, &toml_content)
+    std::fs::write(config_path, &yaml_content)
         .wrap_err_with(|| format!("Failed to write file {}", config_path.display()))?;
 
     Ok(SetResult {
@@ -81,10 +80,9 @@ pub fn run(config_path: &Path) -> Result<EditResult> {
         settings: cfg.settings,
     };
 
-    let toml_content =
-        toml::to_string_pretty(&updated_cfg).wrap_err("Failed to serialize config")?;
+    let yaml_content = serde_yml::to_string(&updated_cfg).wrap_err("Failed to serialize config")?;
 
-    std::fs::write(config_path, &toml_content)
+    std::fs::write(config_path, &yaml_content)
         .wrap_err_with(|| format!("Failed to write file {}", config_path.display()))?;
 
     Ok(EditResult { updated_count })

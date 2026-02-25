@@ -2,11 +2,11 @@
 
 ## Overview
 
-A CLI tool that applies declarative repository settings to Woodpecker CI using a TOML configuration file. The tool interacts directly with the Woodpecker API.
+A CLI tool that applies declarative repository settings to Woodpecker CI using a YAML configuration file. The tool interacts directly with the Woodpecker API.
 
 ## Configuration File
 
-The configuration file must be named `woodpecker-settings.toml` in the current directory.
+The configuration file must be named `woodpecker-settings.yaml` in the current directory.
 
 ## Available Settings
 
@@ -33,13 +33,13 @@ For the authoritative list of available fields, types, and enum values, consult 
 
 ## Shared Behavior
 
-- Reads `woodpecker-settings.toml` from current directory for commands that need configuration.
+- Reads `woodpecker-settings.yaml` from current directory for commands that need configuration.
 - Uses `GET /api/repos/lookup/{owner}/{repo}` to resolve repo ID before repo-scoped actions.
 
 ## Error Handling
 
 - Missing configuration file (apply mode)
-- Invalid TOML syntax
+- Invalid YAML syntax
 - Unknown settings
 - Invalid enum values (visibility, require_approval, cancel_previous_pipeline_events)
 - Invalid trusted configuration structure
