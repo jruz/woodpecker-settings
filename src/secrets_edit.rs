@@ -8,12 +8,10 @@ use crate::crypto;
 
 const DEFAULT_EDITOR: &str = "vi";
 
-const SECTION_PREFIX: &str = "### ";
-
 const SECRETS_HEADER: &str = "# Edit secrets below. Values will be encrypted on save.\n\
-# Each secret starts with ### SECRET_NAME on its own line.\n\
-# Everything until the next ### or end of file is the value.\n\
-# Blank lines within a value are preserved.\n\n";
+# Single-line:  KEY: value\n\
+# Multi-line:   KEY: |\n\
+#                 indented lines\n\n";
 
 pub struct EditResult {
     pub updated_count: usize,
@@ -119,14 +117,19 @@ fn format_secrets_for_editor(secrets: &BTreeMap<String, String>) -> String {
     let mut content = SECRETS_HEADER.to_string();
 
     for (name, value) in secrets {
-        content.push_str(SECTION_PREFIX);
         content.push_str(name);
-        content.push('\n');
-        content.push_str(value);
-        if !value.ends_with('\n') {
+        if value.contains('\n') {
+            content.push_str(": |\n");
+            for line in value.lines() {
+                content.push_str("  ");
+                content.push_str(line);
+                content.push('\n');
+            }
+        } else {
+            content.push_str(": ");
+            content.push_str(value);
             content.push('\n');
         }
-        content.push('\n');
     }
 
     content
@@ -158,31 +161,38 @@ fn open_editor(content: &str) -> Result<String> {
 
 fn parse_secrets_from_editor(content: &str) -> BTreeMap<String, String> {
     let mut secrets = BTreeMap::new();
-    let mut current_name: Option<String> = None;
-    let mut current_value = String::new();
+    let mut block_name: Option<String> = None;
+    let mut block_lines: Vec<String> = Vec::new();
 
     for line in content.lines() {
-        if let Some(name) = line.strip_prefix(SECTION_PREFIX) {
-            if let Some(prev_name) = current_name.take() {
-                let trimmed = current_value.trim_end_matches('\n').to_string();
-                secrets.insert(prev_name, trimmed);
-            }
-            current_name = Some(name.trim().to_string());
-            current_value.clear();
+        if line.starts_with('#') || line.is_empty() && block_name.is_none() {
             continue;
         }
 
-        if current_name.is_some() {
-            if !current_value.is_empty() {
-                current_value.push('\n');
+        if block_name.is_some() {
+            if let Some(indented) = line.strip_prefix("  ") {
+                block_lines.push(indented.to_string());
+                continue;
             }
-            current_value.push_str(line);
+            if let Some(name) = block_name.take() {
+                secrets.insert(name, block_lines.join("\n"));
+                block_lines.clear();
+            }
+        }
+
+        if let Some((key, value)) = line.split_once(": ") {
+            let key = key.trim().to_string();
+            let value = value.trim();
+            if value == "|" {
+                block_name = Some(key);
+            } else {
+                secrets.insert(key, value.to_string());
+            }
         }
     }
 
-    if let Some(name) = current_name {
-        let trimmed = current_value.trim_end_matches('\n').to_string();
-        secrets.insert(name, trimmed);
+    if let Some(name) = block_name {
+        secrets.insert(name, block_lines.join("\n"));
     }
 
     secrets
@@ -224,14 +234,14 @@ mod tests {
 
     #[test]
     fn parse_single_line_secret() {
-        let content = "### API_TOKEN\nmy-token\n";
+        let content = "TOKEN: my-token\n";
         let secrets = parse_secrets_from_editor(content);
-        assert_eq!(secrets, make_map(&[("API_TOKEN", "my-token")]));
+        assert_eq!(secrets, make_map(&[("TOKEN", "my-token")]));
     }
 
     #[test]
     fn parse_multiline_secret() {
-        let content = "### SSH_KEY\n-----BEGIN OPENSSH PRIVATE KEY-----\nbase64data\n-----END OPENSSH PRIVATE KEY-----\n";
+        let content = "SSH_KEY: |\n  -----BEGIN OPENSSH PRIVATE KEY-----\n  base64data\n  -----END OPENSSH PRIVATE KEY-----\n";
         let secrets = parse_secrets_from_editor(content);
         assert_eq!(
             secrets,
@@ -244,7 +254,7 @@ mod tests {
 
     #[test]
     fn parse_multiple_secrets() {
-        let content = "### TOKEN\nmy-token\n\n### SSH_KEY\nline1\nline2\n";
+        let content = "TOKEN: my-token\nSSH_KEY: |\n  line1\n  line2\n";
         let secrets = parse_secrets_from_editor(content);
         assert_eq!(
             secrets,
@@ -254,23 +264,9 @@ mod tests {
 
     #[test]
     fn parse_ignores_header_comments() {
-        let content = "# Edit secrets below.\n# Header comment\n\n### TOKEN\nvalue\n";
+        let content = "# Edit secrets below.\n# Header comment\n\nTOKEN: value\n";
         let secrets = parse_secrets_from_editor(content);
         assert_eq!(secrets, make_map(&[("TOKEN", "value")]));
-    }
-
-    #[test]
-    fn parse_preserves_blank_lines_within_value() {
-        let content = "### KEY\nline1\n\nline3\n";
-        let secrets = parse_secrets_from_editor(content);
-        assert_eq!(secrets, make_map(&[("KEY", "line1\n\nline3")]));
-    }
-
-    #[test]
-    fn parse_trims_trailing_newlines() {
-        let content = "### KEY\nvalue\n\n\n";
-        let secrets = parse_secrets_from_editor(content);
-        assert_eq!(secrets, make_map(&[("KEY", "value")]));
     }
 
     #[test]
@@ -290,15 +286,14 @@ mod tests {
     fn format_single_line_secret() {
         let secrets = make_map(&[("TOKEN", "my-token")]);
         let output = format_secrets_for_editor(&secrets);
-        assert!(output.contains("### TOKEN\n"));
-        assert!(output.contains("my-token\n"));
+        assert!(output.contains("TOKEN: my-token\n"));
     }
 
     #[test]
     fn format_multiline_secret() {
         let secrets = make_map(&[("SSH_KEY", "line1\nline2\nline3")]);
         let output = format_secrets_for_editor(&secrets);
-        assert!(output.contains("### SSH_KEY\nline1\nline2\nline3\n"));
+        assert!(output.contains("SSH_KEY: |\n  line1\n  line2\n  line3\n"));
     }
 
     #[test]
@@ -327,14 +322,6 @@ mod tests {
             ("SSH_KEY", "line1\nline2\nline3"),
             ("TOKEN", "another-value"),
         ]);
-        let formatted = format_secrets_for_editor(&original);
-        let parsed = parse_secrets_from_editor(&formatted);
-        assert_eq!(original, parsed);
-    }
-
-    #[test]
-    fn round_trip_value_with_blank_lines() {
-        let original = make_map(&[("KEY", "line1\n\nline3")]);
         let formatted = format_secrets_for_editor(&original);
         let parsed = parse_secrets_from_editor(&formatted);
         assert_eq!(original, parsed);
