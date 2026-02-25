@@ -64,9 +64,8 @@ check-api-version:
 # ---------------- RELEASE BUILDS
 
 build-linux:
-    rustup target add x86_64-unknown-linux-gnu
-    cargo build --release --target x86_64-unknown-linux-gnu
-    cp target/x86_64-unknown-linux-gnu/release/woodpecker-settings woodpecker-settings-linux-x86_64
+    cargo build --release
+    cp target/release/woodpecker-settings woodpecker-settings-linux-x86_64
 
 build-macos:
     rustup target add x86_64-apple-darwin
