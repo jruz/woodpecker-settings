@@ -19,15 +19,18 @@ def create-release [tag: string]: nothing -> nothing {
 }
 
 def upload [file: path, tag: string]: nothing -> nothing {
-    let headers = [Authorization $"token ($env.CODEBERG_TOKEN)"]
     let repo = $env.CI_REPO
     let name = ($file | path basename)
     let url = $"https://codeberg.org/api/v1/repos/($repo)/releases/tags/($tag)/assets?name=($name)"
-    (open --raw $file
-        | http post
-            --headers $headers
-            --content-type application/octet-stream
-            $url)
+    (^curl
+        --fail
+        --silent
+        --show-error
+        --header $"Authorization: token ($env.CODEBERG_TOKEN)"
+        --header "Content-Type: application/octet-stream"
+        --data-binary $"@($file)"
+        --request POST
+        $url)
 }
 
 def main [tag: string] {
