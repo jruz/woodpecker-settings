@@ -68,10 +68,9 @@ build-linux:
     cp target/release/woodpecker-settings woodpecker-settings-linux-x86_64
 
 build-macos:
-    rustup target add x86_64-apple-darwin
-    rustup target add aarch64-apple-darwin
-    cargo zigbuild --release --target x86_64-apple-darwin
-    cargo zigbuild --release --target aarch64-apple-darwin
+    rustup target add x86_64-apple-darwin aarch64-apple-darwin
+    cargo build --release --target x86_64-apple-darwin
+    cargo build --release --target aarch64-apple-darwin
     cp target/x86_64-apple-darwin/release/woodpecker-settings woodpecker-settings-macos-x86_64
     cp target/aarch64-apple-darwin/release/woodpecker-settings woodpecker-settings-macos-arm64
 
@@ -121,4 +120,4 @@ ci-check:
 # ---------------- RELEASE
 
 release-upload tag:
-    bun scripts/release-upload.ts {{ tag }}
+    nu scripts/release-upload.nu {{ tag }}
