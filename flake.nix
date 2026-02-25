@@ -22,6 +22,7 @@
           cargo-outdated
           cargo-watch
           fd
+          just
           openssl
           pkg-config
           ripgrep
