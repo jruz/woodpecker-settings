@@ -3,7 +3,9 @@ use std::path::Path;
 use color_eyre::Result;
 use color_eyre::eyre::eyre;
 use colored::Colorize as _;
-use woodpecker_settings::{api, config, crypto, init, plan, schema, secrets_edit, validation};
+use woodpecker_settings::{
+    api, config, crypto, init, plan, schema, secrets_edit, validation, version,
+};
 
 const CONFIG_FILE: &str = "woodpecker-settings.yaml";
 
@@ -37,6 +39,7 @@ Config format:
 
 #[derive(clap::Parser)]
 #[command(name = "woodpecker-settings")]
+#[command(version = version::clap_version())]
 #[command(about = "Apply declarative settings to Woodpecker CI repositories")]
 #[command(after_help = build_after_help())]
 struct Cli {

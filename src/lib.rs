@@ -7,3 +7,4 @@ pub mod plan;
 pub mod schema;
 pub mod secrets_edit;
 pub mod validation;
+pub mod version;
