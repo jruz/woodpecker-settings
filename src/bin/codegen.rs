@@ -664,7 +664,7 @@ fn fetch_swagger(server: &str) -> Result<String> {
 fn main() -> Result<()> {
     color_eyre::install()?;
 
-    let _cli = <Cli as clap::Parser>::parse();
+    <Cli as clap::Parser>::parse();
 
     let server = get_server_url()?;
 
