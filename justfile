@@ -73,6 +73,9 @@ check-api-version:
 
 # ─────────────────────────────── release ───────────────────────────────
 
+nix-build:
+    nix build --print-build-logs
+
 release-build-linux:
     scripts/release-build.sh unknown-linux-gnu x86_64
     scripts/release-build.sh unknown-linux-gnu aarch64
