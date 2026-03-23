@@ -607,8 +607,7 @@ fn generate_rust_code(
 }
 
 fn get_src_dir() -> PathBuf {
-    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(manifest_dir).join("src")
+    PathBuf::from(".").join("src")
 }
 
 fn get_schema_rs_path() -> PathBuf {
