@@ -660,6 +660,9 @@ fn fetch_swagger(server: &str) -> Result<String> {
 }
 
 fn main() -> Result<()> {
+    rustls::crypto::ring::default_provider()
+        .install_default()
+        .map_err(|err| eyre!("Failed to install ring crypto provider: {err:?}"))?;
     color_eyre::install()?;
 
     <Cli as clap::Parser>::parse();

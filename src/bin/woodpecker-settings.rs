@@ -107,6 +107,9 @@ fn build_after_help() -> String {
 }
 
 fn main() -> Result<()> {
+    rustls::crypto::ring::default_provider()
+        .install_default()
+        .map_err(|err| eyre!("Failed to install ring crypto provider: {err:?}"))?;
     color_eyre::install()?;
 
     let cli = <Cli as clap::Parser>::parse();

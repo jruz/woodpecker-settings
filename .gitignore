@@ -1,3 +1,5 @@
 /target
 /PLAN.md
 .direnv/
+result
+.intentionally-empty-file.o
