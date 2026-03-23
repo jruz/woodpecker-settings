@@ -225,9 +225,19 @@ fn collect_vec_events(
     desired: Option<&Vec<WebhookEvent>>,
 ) {
     match (current, desired) {
-        (_, Some(_)) => {
+        (Some(cur), Some(des)) => {
             managed.push(format_diff_vec_events(key, current, desired));
-            if current != desired {
+            let mut cur_sorted: Vec<&str> = cur.iter().map(event_to_str).collect();
+            let mut des_sorted: Vec<&str> = des.iter().map(event_to_str).collect();
+            cur_sorted.sort_unstable();
+            des_sorted.sort_unstable();
+            if cur_sorted != des_sorted {
+                *has_changes = true;
+            }
+        }
+        (None, Some(des)) => {
+            managed.push(format_diff_vec_events(key, current, desired));
+            if !des.is_empty() {
                 *has_changes = true;
             }
         }
@@ -354,10 +364,16 @@ fn format_diff_vec_events(
     current: Option<&Vec<WebhookEvent>>,
     desired: Option<&Vec<WebhookEvent>>,
 ) -> String {
-    let current_strs: Option<Vec<&str>> =
-        current.map(|events| events.iter().map(event_to_str).collect());
-    let desired_strs: Option<Vec<&str>> =
-        desired.map(|events| events.iter().map(event_to_str).collect());
+    let current_strs: Option<Vec<&str>> = current.map(|events| {
+        let mut sorted: Vec<&str> = events.iter().map(event_to_str).collect();
+        sorted.sort_unstable();
+        sorted
+    });
+    let desired_strs: Option<Vec<&str>> = desired.map(|events| {
+        let mut sorted: Vec<&str> = events.iter().map(event_to_str).collect();
+        sorted.sort_unstable();
+        sorted
+    });
 
     match (&current_strs, &desired_strs) {
         (Some(cur), Some(des)) if cur == des => format!("    {key}: {cur:?}"),
@@ -518,10 +534,14 @@ fn images_to_strings(images: Option<&Vec<String>>) -> Vec<&str> {
 }
 
 fn secrets_match(desired: &SecretConfig, current: &Secret) -> bool {
-    let desired_events = config_events_to_strings(desired.events.as_ref());
-    let current_events = schema_events_to_strings(current.events.as_ref());
-    let desired_images = images_to_strings(desired.images.as_ref());
-    let current_images = images_to_strings(current.images.as_ref());
+    let mut desired_events = config_events_to_strings(desired.events.as_ref());
+    let mut current_events = schema_events_to_strings(current.events.as_ref());
+    desired_events.sort_unstable();
+    current_events.sort_unstable();
+    let mut desired_images = images_to_strings(desired.images.as_ref());
+    let mut current_images = images_to_strings(current.images.as_ref());
+    desired_images.sort_unstable();
+    current_images.sort_unstable();
 
     desired_events == current_events && desired_images == current_images
 }
@@ -529,8 +549,10 @@ fn secrets_match(desired: &SecretConfig, current: &Secret) -> bool {
 fn format_secret_diff(name: &str, desired: &SecretConfig, current: &Secret) -> Vec<String> {
     let mut diff_lines = Vec::new();
 
-    let desired_events = config_events_to_strings(desired.events.as_ref());
-    let current_events = schema_events_to_strings(current.events.as_ref());
+    let mut desired_events = config_events_to_strings(desired.events.as_ref());
+    let mut current_events = schema_events_to_strings(current.events.as_ref());
+    desired_events.sort_unstable();
+    current_events.sort_unstable();
 
     if desired_events != current_events {
         diff_lines.push(format!(
@@ -551,8 +573,10 @@ fn format_secret_diff(name: &str, desired: &SecretConfig, current: &Secret) -> V
         );
     }
 
-    let desired_images = images_to_strings(desired.images.as_ref());
-    let current_images = images_to_strings(current.images.as_ref());
+    let mut desired_images = images_to_strings(desired.images.as_ref());
+    let mut current_images = images_to_strings(current.images.as_ref());
+    desired_images.sort_unstable();
+    current_images.sort_unstable();
 
     if desired_images != current_images {
         diff_lines.push(format!(
@@ -693,7 +717,7 @@ mod tests {
     fn secrets_match_with_reordered_events() {
         let desired = make_secret_config(Some(vec![WebhookEvent::Tag, WebhookEvent::Push]), None);
         let current = make_secret(Some(vec![WebhookEvent::Push, WebhookEvent::Tag]), None);
-        assert!(!secrets_match(&desired, &current));
+        assert!(secrets_match(&desired, &current));
     }
 
     #[test]
