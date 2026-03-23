@@ -28,7 +28,6 @@
           pkg-config
           ripgrep
           rust
-          sqlx-cli
         ];
         darwinPackages = with pkgs; [
           libiconv
@@ -63,7 +62,6 @@
             echo "  ───────────────────────────"
             echo "  Rust:        ${rustVersion}"
             echo "  Nextest:     ${pkgs.cargo-nextest.version}"
-            echo "  SQLx:        ${pkgs.sqlx-cli.version}"
             echo ""
           '' + pkgs.lib.optionalString pkgs.stdenv.isLinux ''
             export LOCALE_ARCHIVE="${pkgs.glibcLocales}/lib/locale/locale-archive"
