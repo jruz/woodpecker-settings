@@ -1,6 +1,19 @@
 install:
     cargo install --path . --force
 
+check:
+    just rust-fix
+    just rust-check
+    just woodpecker-lint
+
+test:
+    just rust-test
+
+fix:
+    just rust-fix
+
+# ─────────────────────────────── rust ───────────────────────────────
+
 rust-build:
     cargo build --all-targets
 
@@ -9,34 +22,37 @@ rust-cargo-check:
 
 rust-check:
     just rust-cargo-check
-    just rust-lint
+    just rust-fmt-check
+    just rust-clippy-check
     just rust-test
 
-rust-clippy *ARGS='':
+rust-clippy-check *ARGS='':
     cargo clippy --all-targets {{ARGS}}
 
 rust-clippy-fix *ARGS='':
-    cargo clippy --fix --all-targets --allow-dirty {{ARGS}}
+    cargo clippy \
+        --fix \
+        --all-targets \
+        --allow-dirty \
+        {{ARGS}}
 
 rust-fix:
     just rust-fmt-fix
     just rust-clippy-fix
 
-rust-fmt *FILES='':
-    cargo fmt --all -- --check {{FILES}}
+rust-fmt-check:
+    cargo fmt --all -- --check
 
 rust-fmt-fix:
     cargo fmt --all
-
-rust-lint:
-    just rust-fmt
-    just rust-clippy
 
 rust-outdated:
     cargo outdated
 
 rust-test *FILTER='':
-    cargo nextest run --no-tests=pass {{FILTER}}
+    cargo nextest run \
+        --no-tests=pass \
+        {{FILTER}}
 
 rust-upgrade:
     cargo upgrade --incompatible
@@ -44,11 +60,6 @@ rust-upgrade:
 
 woodpecker-lint:
     woodpecker-cli lint
-
-check:
-    just rust-fix
-    just rust-check
-    just woodpecker-lint
 
 codegen:
     cargo run --bin codegen
