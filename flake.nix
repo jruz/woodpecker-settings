@@ -17,6 +17,7 @@
           extensions = [ "rust-analyzer" "rust-src" ];
         };
         commonPackages = with pkgs; [
+          bun
           cargo-edit
           cargo-nextest
           cargo-outdated
@@ -28,6 +29,7 @@
           pkg-config
           ripgrep
           rust
+          woodpecker-cli
         ];
         darwinPackages = with pkgs; [
           libiconv
@@ -60,7 +62,9 @@
             echo ""
             echo "  Rust Development Shell"
             echo "  ───────────────────────────"
-            echo "  Rust:        ${rustVersion}"
+            echo "  Bun:           ${pkgs.bun.version}"
+            echo "  Rust:          ${rustVersion}"
+            echo "  Woodpecker:    ${pkgs.woodpecker-cli.version}"
             echo ""
           '' + pkgs.lib.optionalString pkgs.stdenv.isLinux ''
             export LOCALE_ARCHIVE="${pkgs.glibcLocales}/lib/locale/locale-archive"

@@ -42,9 +42,13 @@ rust-upgrade:
     cargo upgrade --incompatible
     cargo update
 
+woodpecker-lint:
+    woodpecker-cli lint
+
 check:
     just rust-fix
     just rust-check
+    just woodpecker-lint
 
 codegen:
     cargo run --bin codegen
