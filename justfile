@@ -2,12 +2,14 @@ install:
     cargo install --path . --force
 
 check:
-    just rust-fix
     just rust-check
     just woodpecker-lint
 
 test:
     just rust-test
+
+run BIN *ARGS='':
+    just rust-run {{BIN}} {{ARGS}}
 
 fix:
     just rust-fix
@@ -24,7 +26,6 @@ rust-check:
     just rust-cargo-check
     just rust-fmt-check
     just rust-clippy-check
-    just rust-test
 
 rust-clippy-check *ARGS='':
     cargo clippy --all-targets {{ARGS}}
@@ -53,6 +54,9 @@ rust-test *FILTER='':
     cargo nextest run \
         --no-tests=pass \
         {{FILTER}}
+
+rust-run BIN *ARGS='':
+    cargo run --bin {{BIN}} -- {{ARGS}}
 
 rust-upgrade:
     cargo upgrade --incompatible
