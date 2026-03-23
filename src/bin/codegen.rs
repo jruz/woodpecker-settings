@@ -428,7 +428,6 @@ fn find_enum<'enums>(enums: &'enums [ParsedEnum], name: &str) -> Option<&'enums 
     enums.iter().find(|parsed| parsed.name == name)
 }
 
-/// User-friendly type display (strips Patch suffix)
 fn parsed_type_to_friendly_schema(parsed_type: &ParsedType) -> String {
     match parsed_type {
         ParsedType::Array(inner) => format!("Vec<{}>", parsed_type_to_friendly_schema(inner)),
