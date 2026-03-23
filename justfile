@@ -71,13 +71,16 @@ build-macos:
     rustup target add x86_64-apple-darwin aarch64-apple-darwin
     cargo build --release --target x86_64-apple-darwin
     cargo build --release --target aarch64-apple-darwin
-    cp target/x86_64-apple-darwin/release/woodpecker-settings woodpecker-settings-macos-x86_64
-    cp target/aarch64-apple-darwin/release/woodpecker-settings woodpecker-settings-macos-arm64
+    cp target/x86_64-apple-darwin/release/woodpecker-settings \
+        woodpecker-settings-macos-x86_64
+    cp target/aarch64-apple-darwin/release/woodpecker-settings \
+        woodpecker-settings-macos-arm64
 
 build-windows:
     rustup target add x86_64-pc-windows-msvc
     cargo xwin build --release --target x86_64-pc-windows-msvc
-    cp target/x86_64-pc-windows-msvc/release/woodpecker-settings.exe woodpecker-settings-windows-x86_64.exe
+    cp target/x86_64-pc-windows-msvc/release/woodpecker-settings.exe \
+        woodpecker-settings-windows-x86_64.exe
 
 # ---------------- CI WRAPPERS
 
@@ -119,5 +122,5 @@ ci-check:
 
 # ---------------- RELEASE
 
-release-upload tag:
-    nu scripts/release-upload.nu {{ tag }}
+release-upload TAG:
+    nu scripts/release-upload.nu {{ TAG }}
