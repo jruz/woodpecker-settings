@@ -1,52 +1,62 @@
 {
-  description = "DevShell";
+  description = "CLI tool that applies declarative repository settings to Woodpecker CI";
 
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-25.11";
-    rust-overlay.url = "github:oxalica/rust-overlay";
-    flake-utils.url = "github:numtide/flake-utils";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { nixpkgs, rust-overlay, flake-utils, ... }:
-    flake-utils.lib.eachDefaultSystem (system:
-      let
-        overlays = [ (import rust-overlay) ];
-        pkgs = import nixpkgs { inherit system overlays; };
-        rustVersion = "1.92.0";
-        rust = pkgs.rust-bin.stable.${rustVersion}.default.override {
-          extensions = [ "rust-analyzer" "rust-src" ];
+  outputs = { self, nixpkgs, rust-overlay, ... }:
+    let
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
+        "x86_64-darwin"
+        "aarch64-darwin"
+      ];
+      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f {
+        pkgs = import nixpkgs {
+          inherit system;
+          overlays = [ rust-overlay.overlays.default ];
         };
-        commonPackages = with pkgs; [
-          bun
-          cargo-edit
-          cargo-nextest
-          cargo-outdated
-          cargo-watch
-          fd
-          just
-          nushell
-          openssl
-          pkg-config
-          ripgrep
-          rust
-          woodpecker-cli
-        ];
-        darwinPackages = with pkgs; [
-          libiconv
-        ];
-        linuxPackages = with pkgs; [
-          glibc
-          glibcLocales
-        ];
-        platformPackages =
-          if pkgs.stdenv.isDarwin then
-            commonPackages ++ darwinPackages
-          else
-            commonPackages ++ linuxPackages;
-      in
-      {
-        devShells.default = pkgs.mkShell {
-          buildInputs = platformPackages;
+      });
+      cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
+      revision = self.rev or "dirty";
+    in
+    {
+      packages = forAllSystems ({ pkgs }: {
+        default = pkgs.rustPlatform.buildRustPackage {
+          pname = cargoToml.package.name;
+          version = cargoToml.package.version;
+          src = ./.;
+          cargoLock.lockFile = ./Cargo.lock;
+          REVISION = revision;
+          CARGO_HOME = "$TMPDIR";
+          doCheck = false;
+          buildInputs = pkgs.lib.optionals pkgs.stdenv.isDarwin [ pkgs.libiconv ];
+        };
+      });
+
+      devShells = forAllSystems ({ pkgs }: {
+        default = pkgs.mkShell {
+          packages = with pkgs; [
+            (rust-bin.fromRustupToolchainFile ./rust-toolchain.toml)
+            bun
+            cargo-edit
+            cargo-nextest
+            cargo-outdated
+            cargo-watch
+            fd
+            just
+            nushell
+            openssl
+            pkg-config
+            ripgrep
+            woodpecker-cli
+          ];
 
           env = {
             OPENSSL_DIR = "${pkgs.openssl.dev}";
@@ -60,15 +70,16 @@
             export LIBRARY_PATH="${pkgs.openssl.out}/lib''${LIBRARY_PATH:+:$LIBRARY_PATH}"
             export LD_LIBRARY_PATH="${pkgs.openssl.out}/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
             echo ""
-            echo "  Rust Development Shell"
+            echo "  ${cargoToml.package.name} Development Shell"
             echo "  ───────────────────────────"
-            echo "  Bun:           ${pkgs.bun.version}"
-            echo "  Rust:          ${rustVersion}"
-            echo "  Woodpecker:    ${pkgs.woodpecker-cli.version}"
+            echo "  rustc $(rustc --version | cut -d' ' -f2)"
             echo ""
           '' + pkgs.lib.optionalString pkgs.stdenv.isLinux ''
             export LOCALE_ARCHIVE="${pkgs.glibcLocales}/lib/locale/locale-archive"
           '';
+
+          buildInputs = pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.glibcLocales ];
         };
       });
+    };
 }
