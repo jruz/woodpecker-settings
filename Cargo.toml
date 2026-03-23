@@ -60,19 +60,22 @@ multiple_crate_versions = "allow"
 option_if_let_else = "allow"
 pattern_type_mismatch = "allow"
 question_mark_used = "allow"
+separated_literal_suffix = "allow"
 shadow_reuse = "allow"
 single_call_fn = "allow"
 std_instead_of_alloc = "allow"
 std_instead_of_core = "allow"
 str_to_string = "allow"
+print_stderr = "allow"
+print_stdout = "allow"
 struct_excessive_bools = "allow"
+tests_outside_test_module = "allow"
 
 # this project
 exhaustive_enums = "allow"
 implicit_hasher = "allow"
 missing_inline_in_public_items = "allow"
 module_name_repetitions = "allow"
-print_stdout = "allow"
 
 [profile.release]
 codegen-units = 1
