@@ -21,7 +21,7 @@ pub fn load_identity() -> Result<age::x25519::Identity> {
 
     bail!(
         "Age identity not found. Set SOPS_AGE_KEY, SOPS_AGE_KEY_FILE, or create ~/.config/sops/age/keys.txt"
-    )
+    );
 }
 
 fn default_key_path() -> Result<PathBuf> {
@@ -49,7 +49,7 @@ fn parse_identity_from_string(key_data: &str) -> Result<age::x25519::Identity> {
             return Ok(identity);
         }
     }
-    bail!("Failed to parse age identity: No valid AGE-SECRET-KEY found")
+    bail!("Failed to parse age identity: No valid AGE-SECRET-KEY found");
 }
 
 #[must_use]

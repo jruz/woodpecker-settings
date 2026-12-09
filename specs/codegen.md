@@ -37,6 +37,7 @@ cargo run --bin codegen
 ## Type Name Mapping
 
 Swagger definition names are converted to valid Rust identifiers:
+
 - Non-alphanumeric characters (like `.`) become word boundaries for PascalCase
 - Example: `model.ApprovalMode` → `ModelApprovalMode`
 
@@ -58,6 +59,7 @@ The `settings-schema.yaml` file provides a **user-friendly** schema for configur
 ### Writable Types Only
 
 Only types that can be configured are included:
+
 - Types ending with `Patch` in the API (RepoPatch, SecretPatch, CronPatch)
 - Nested struct types they reference (e.g., ModelTrustedConfigurationPatch)
 
@@ -66,6 +68,7 @@ This keeps the schema focused on what users can actually configure, while `schem
 ### Friendly Display Names
 
 The `Patch` suffix is stripped for cleaner display:
+
 - `RepoPatch` → `Repo:`
 - `SecretPatch` → `Secret:`
 - `CronPatch` → `Cron:`
@@ -76,6 +79,7 @@ Type references in fields also use friendly names (e.g., `type: ModelTrustedConf
 ### API Version Header
 
 The schema header includes the API version for reference:
+
 ```yaml
 # woodpecker-settings.yaml schema
 # API version: 3.13.0
@@ -94,11 +98,11 @@ StructName:
 
 ### Field Properties
 
-| Property  | Description                                      | Required |
-|-----------|--------------------------------------------------|----------|
-| `type`    | Rust type (`String`, `bool`, `i64`, `Vec<...>`)  | Yes      |
-| `default` | Default value (`"false"` for bool, `"vec![]"`)   | No       |
-| `values`  | Enum variants (when field references an enum)    | No       |
+| Property  | Description                                     | Required |
+| --------- | ----------------------------------------------- | -------- |
+| `type`    | Rust type (`String`, `bool`, `i64`, `Vec<...>`) | Yes      |
+| `default` | Default value (`"false"` for bool, `"vec![]"`)  | No       |
+| `values`  | Enum variants (when field references an enum)   | No       |
 
 ### Example Output
 

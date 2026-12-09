@@ -7,6 +7,7 @@ woodpecker-settings apply
 Shows the planned changes (same as `plan`) then applies them to the server. If no changes are needed, reports that configuration is up to date.
 
 Flow:
+
 1. Read `woodpecker-settings.yaml` from current directory
 2. Lookup repo via `GET /api/repos/lookup/{owner}/{repo}`
 3. Compare local settings with current server state

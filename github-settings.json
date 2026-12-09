@@ -1,71 +1,62 @@
 {
   "actions": {
-    "enabled": true
+    "enabled": false
   },
-  "branch_protection": null,
+  "branch_protection": {
+    "required_status_checks": {
+      "strict": true,
+      "contexts": ["ci/woodpecker/pr/check"]
+    },
+    "enforce_admins": false,
+    "required_pull_request_reviews": null,
+    "restrictions": null,
+    "required_linear_history": true,
+    "allow_force_pushes": true,
+    "allow_deletions": false
+  },
   "labels": [
     {
-      "color": "f143ab",
-      "name": "accessibility"
+      "name": "bugs",
+      "color": "d73a4a"
     },
     {
-      "color": "d73a4a",
-      "name": "bug"
+      "name": "deps",
+      "color": "0075ca"
     },
     {
-      "color": "0075ca",
-      "name": "documentation"
+      "name": "feat",
+      "color": "2da44e"
     },
     {
-      "color": "cfd3d7",
-      "name": "duplicate"
+      "name": "refa",
+      "color": "a2eeef"
     },
     {
-      "color": "a2eeef",
-      "name": "enhancement"
-    },
-    {
-      "color": "7057ff",
-      "name": "good first issue"
-    },
-    {
-      "color": "008672",
-      "name": "help wanted"
-    },
-    {
-      "color": "e4e669",
-      "name": "invalid"
-    },
-    {
-      "color": "d876e3",
-      "name": "question"
-    },
-    {
-      "color": "ffffff",
-      "name": "wontfix"
+      "name": "tool",
+      "color": "7057ff"
     }
   ],
   "repository": "jruz/woodpecker-settings",
   "security": {
-    "automated_security_fixes": false,
-    "vulnerability_alerts": false
+    "vulnerability_alerts": true,
+    "automated_security_fixes": false
   },
   "settings": {
-    "allow_auto_merge": false,
-    "allow_merge_commit": true,
-    "allow_rebase_merge": true,
+    "allow_auto_merge": true,
+    "allow_merge_commit": false,
+    "allow_rebase_merge": false,
     "allow_squash_merge": true,
     "archived": false,
     "default_branch": "main",
-    "delete_branch_on_merge": false,
+    "delete_branch_on_merge": true,
     "description": "CLI tool to sync declarative settings to Woodpecker CI",
     "has_issues": true,
-    "has_projects": true,
-    "has_wiki": true,
+    "has_projects": false,
+    "has_wiki": false,
     "is_template": false,
     "private": false
   },
   "topics": {
-    "names": []
+    "names": ["cli", "rust", "woodpecker-ci"]
   }
 }

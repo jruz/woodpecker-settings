@@ -106,7 +106,7 @@ secrets:
     events:
       - push
       - tag
-    images:              # optional
+    images: # optional
       - alpine
 ```
 
@@ -114,10 +114,10 @@ Run `--list-settings` to see all available fields, types, and enum values.
 
 ## Environment Variables
 
-| Variable | Description |
-|---|---|
-| `WOODPECKER_SERVER` | Woodpecker server URL |
-| `WOODPECKER_TOKEN` | API token for authentication |
-| `SOPS_AGE_KEY` | Age secret key (takes precedence over key file) |
+| Variable            | Description                                                   |
+| ------------------- | ------------------------------------------------------------- |
+| `WOODPECKER_SERVER` | Woodpecker server URL                                         |
+| `WOODPECKER_TOKEN`  | API token for authentication                                  |
+| `SOPS_AGE_KEY`      | Age secret key (takes precedence over key file)               |
 | `SOPS_AGE_KEY_FILE` | Path to age key file (default: `~/.config/sops/age/keys.txt`) |
-| `EDITOR` | Editor for `secrets edit` (default: `vi`) |
+| `EDITOR`            | Editor for `secrets edit` (default: `vi`)                     |
