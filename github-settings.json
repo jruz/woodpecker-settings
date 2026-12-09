@@ -1,0 +1,71 @@
+{
+  "actions": {
+    "enabled": true
+  },
+  "branch_protection": null,
+  "labels": [
+    {
+      "color": "f143ab",
+      "name": "accessibility"
+    },
+    {
+      "color": "d73a4a",
+      "name": "bug"
+    },
+    {
+      "color": "0075ca",
+      "name": "documentation"
+    },
+    {
+      "color": "cfd3d7",
+      "name": "duplicate"
+    },
+    {
+      "color": "a2eeef",
+      "name": "enhancement"
+    },
+    {
+      "color": "7057ff",
+      "name": "good first issue"
+    },
+    {
+      "color": "008672",
+      "name": "help wanted"
+    },
+    {
+      "color": "e4e669",
+      "name": "invalid"
+    },
+    {
+      "color": "d876e3",
+      "name": "question"
+    },
+    {
+      "color": "ffffff",
+      "name": "wontfix"
+    }
+  ],
+  "repository": "jruz/woodpecker-settings",
+  "security": {
+    "automated_security_fixes": false,
+    "vulnerability_alerts": false
+  },
+  "settings": {
+    "allow_auto_merge": false,
+    "allow_merge_commit": true,
+    "allow_rebase_merge": true,
+    "allow_squash_merge": true,
+    "archived": false,
+    "default_branch": "main",
+    "delete_branch_on_merge": false,
+    "description": "CLI tool to sync declarative settings to Woodpecker CI",
+    "has_issues": true,
+    "has_projects": true,
+    "has_wiki": true,
+    "is_template": false,
+    "private": false
+  },
+  "topics": {
+    "names": []
+  }
+}
