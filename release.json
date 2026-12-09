@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "platforms": {
+    "x86_64-linux": {
+      "asset": "woodpecker-settings-unknown-linux-musl-x86_64",
+      "hash": "sha256-HQgHW3TEqNHSq1Qri6sbMsST4E9higbH8btCavHAvZk="
+    },
+    "aarch64-linux": {
+      "asset": "woodpecker-settings-unknown-linux-musl-aarch64",
+      "hash": "sha256-mUwe/IWGv/Ln/N32S1tWrlaPb/zjdUSZVj6cC53kNWM="
+    },
+    "x86_64-darwin": {
+      "asset": "woodpecker-settings-apple-darwin-x86_64",
+      "hash": "sha256-I9rvr07+CYysVextYJad0JJ2kslLbwTLBud3bA2WGic="
+    },
+    "aarch64-darwin": {
+      "asset": "woodpecker-settings-apple-darwin-aarch64",
+      "hash": "sha256-UIYd6yW07x2nOKvzk0VsuUjb15WsNBQ/HexJJESyMGE="
+    }
+  }
+}
