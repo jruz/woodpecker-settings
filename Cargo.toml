@@ -4,7 +4,7 @@ version = "0.2.0"
 edition = "2024"
 
 [dependencies]
-age = { version = "=0.11.2", features = ["armor"] }
+age = { version = "=0.13.0", features = ["armor"] }
 chrono = "=0.4.45"
 clap = { version = "=4.6.10", features = ["derive"] }
 color-eyre = "=0.6.5"
