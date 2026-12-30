@@ -42,7 +42,7 @@ unused = { level = "deny", priority = -1 }
 warnings = "deny"
 
 [build-dependencies]
-thiserror = "=2.0.21"
+thiserror = "=2.0.23"
 
 [lints.clippy]
 cargo = { level = "deny", priority = -1 }
